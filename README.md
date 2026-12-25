@@ -1,7 +1,7 @@
-# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.1.0)
+# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.2.0)
 
 <p align="center">
-  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.1.0-722ED1?style=for-the-badge" alt="Version 2.1.0"></a>
+  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.2.0-722ED1?style=for-the-badge" alt="Version 2.2.0"></a>
   <img src="https://img.shields.io/badge/Lampa-Plugin-0066DC?style=for-the-badge" alt="Lampa Plugin">
   <img src="https://img.shields.io/badge/ES5-Strict-ff69b4?style=for-the-badge" alt="ES5 Strict">
   <img src="https://img.shields.io/badge/Shelves-25-13C2C2?style=for-the-badge" alt="25 Shelves">
@@ -36,14 +36,14 @@
 
 ---
 
-### ✨ Ключевые возможности (`v2.1.0`)
+### ✨ Ключевые возможности (`v2.2.0`)
 
 - ⚡ **Мгновенный старт (~0.8 с) через CDN-каталог:** витрина открывается из статического [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, кэш 2 ч), который **ежедневно обновляется в `04:00 UTC`** через GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)).
 - 🎯 **Precision-first фильтр происхождения ИИ (`hasStrongAiProvenance`):** в каталоге остаются именно *сгенерированные* ИИ работы (Runway, Sora, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, формулы создания, технические подписи `Prompt:/Seed:` и проверенные студии), а обучалки, обзоры, научные конференции, панели, реакции, Shorts (`< 90с`) и обычные фильмы *про* ИИ отсеиваются.
 - 🛡️ **Автоматический динамический чёрный список каналов:** канал, дважды попавшийся на туториалах/обзорах/конференциях, автоматически скрывается во всех разделах (`yt_aic_dyn_bl_v1`).
 - 🗂️ **Лаконичный интерфейс:** в верхней строке — **только кнопка «Поиск»**, на каждой полке справа сразу доступна кнопка **«Еще»**, а под каждой карточкой выводятся ровное 2-строчное описание и метаданные (`Автор · Длительность`, строго через `textContent`).
 - ∞ **Глубокий скролл 1000+ карточек и `UULF`/`PL` browse:** потоковый курсор по расширенным генератор-запросам (`continuation` на TV / многостраничный Invidious JSON API `?page=1..8` в браузере) + поддержка чтения лент каналов `VLUULF...` (без Shorts) и плейлистов `VLPL...`.
-- 📺 **Clean YouTube Overlay + управление с тача и пульта:** чистый оверлей без лишнего интерфейса YouTube (`▶/❚❚`, `✕`, `-15с/+15с`, `CC`, `■ Стоп`, кликабельный прогресс-бар + пульт ТВ), предбуфер старта (`0 / 5 / 8 с`).
+- 📺 **Clean YouTube Overlay 1:1 + защита от зависаний и микрофризов:** контейнер без тяжёлого `2× scale(0.5)` (`translateY(-60px)`), опрос HUD `1000 мс` только при видимом интерфейсе/буфере, мягкая индикация буферизации без конфликта `pauseVideo()` с ABR YouTube, подсказка качества (`720p / 1080p / Max`), **watchdog `6 с` на `onReady`** (и `12 с` на зависшем буфере), авто-фолбэк для старых Smart TV 2013 (`isLegacySmartTv()` → `Lampa.Player.play({ youtube: true })` без загрузки ES6 `iframe_api`), управление с тача и пульта ТВ, предбуфер (`0 / 5 / 8 / 10 с`).
 - 🌍 **Честные субтитры `CC` для 4 языков (`ru / uk / be / en`):** автоматическая привязка к языку интерфейса Lampa; дорожки `kind === 'descriptions'` не вызывают ложный бейдж `CC`, при отсутствии дорожки вызывается `unloadModule('captions')`.
 - 🌙 **Защита от скринсейвера Lampa и сна смартфона:** во время воспроизведения автоматически отключается `Lampa.Screensaver` (keepalive каждые 25 с) и удерживается экран активным через **Screen Wake Lock API** (с перезахватом при возврате на вкладку); на паузе Wake Lock отпускается, при закрытии всё восстанавливается.
 - 🕓 **Изолированная история:** просмотренные ролики не засоряют общую историю Lampa и хранятся в собственной полке `yt_aic_recent_v1`.
@@ -69,8 +69,9 @@
 
 | Параметр | Значения | Описание |
 | :--- | :--- | :--- |
-| **Режим отбора** | `Строгий` *(по умолчанию)* / `Широкий` | Строгий требует сильный маркер ИИ-генерации; Широкий показывает больше результатов |
-| **Предбуферизация старта** | `Выкл (0с)` / `5 сек` / `8 сек` | Накопление буфера перед стартом в чистом оверлее |
+| **Режим отбора** | `Широкий` *(по умолчанию)* / `Строгий` | Широкий показывает больше результатов; Строгий требует сильный маркер ИИ-генерации |
+| **Предбуферизация старта** | `Выкл (0с)` / `5 сек` / `8 сек` / `10 сек` | Мягкая индикация буфера без принудительной паузы (не ломает ABR YouTube) |
+| **Макс. качество (YouTube)** | `720p` / `1080p` *(по умолчанию)* / `Max` | Подсказка качества (`vq`) для плавного воспроизведения на 1080p/слабых ТВ |
 | **Язык субтитров** | `Авто (Lampa)` / `RU` / `UK` / `BE` / `EN` / `Выкл` | На музыкальных клипах по умолчанию отключены |
 | **Сервер `yt-dlp`** | URL *(опционально)* | Только если в глобальных настройках Lampa выбран внешний плеер |
 | **CORS-прокси (Web)** | URL *(опционально)* | Только для Desktop Web (на Android TV запросы идут напрямую) |
@@ -120,14 +121,14 @@ lampa-yt-aicinema/
 
 ---
 
-### ✨ Highlights (`v2.1.0`)
+### ✨ Highlights (`v2.2.0`)
 
 - ⚡ **Instant startup (~0.8s) via CDN catalog:** loads the showcase from static [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, 2h cache), **automatically rebuilt daily at `04:00 UTC`** via GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)).
 - 🎯 **Precision-first AI provenance gate (`hasStrongAiProvenance`):** keeps videos *created with* AI (Sora, Runway, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, creation formulas, author signatures like `Prompt:/Seed:`, verified studios) while filtering out tutorials, reviews, academic conferences, panels, reactions, Shorts (`< 90s`), and ordinary films *about* AI.
 - 🛡️ **Dynamic channel blacklist:** any channel flagged twice for tutorials/reviews/conferences is automatically hidden across every shelf (`yt_aic_dyn_bl_v1`).
 - 🗂️ **Clean, clutter-free UI:** Row 1 contains **only the Search button**, every catalog shelf displays the **"More"** button immediately on the right, and cards show aligned 2-line descriptions/metadata (`Author · Duration`, rendered strictly via `textContent`).
 - ∞ **1000+ deep scroll & `UULF`/`PL` browse:** stateful streaming cursor with generator-oriented query expansion (`continuation` tokens on TV / multi-page Invidious JSON API `?page=1..8` on Web) + native channel upload feeds `VLUULF...` (Shorts excluded) and playlists `VLPL...`.
-- 📺 **Clean YouTube Overlay (Touch + TV Remote):** distraction-free overlay (`▶/❚❚`, `✕`, `-15s/+15s`, `CC`, `■ Stop`, clickable progress bar + TV remote keys) with configurable start pre-buffer (`0 / 5 / 8s`).
+- 📺 **Clean 1:1 YouTube Overlay (no `scale(0.5)` stutter) + legacy Smart TV guard:** eliminates heavy `2× scale(0.5)` GPU texture scaling (`translateY(-60px)`), polls HUD every `1000 ms` only while visible/buffering, uses soft ABR-friendly buffering (no forced `pauseVideo()`), adds quality cap hint (`720p / 1080p / Max`), **6s `onReady` watchdog** (+ 12s stuck-buffer fallback), and **`isLegacySmartTv()` capability detect** skipping ES6 `iframe_api` on 2013 Smart TVs straight to `Lampa.Player.play({ youtube: true })`. Touch + TV remote controls, buffer indicator up to `10s`.
 - 🌍 **Honest 4-language `CC` (`ru / uk / be / en`):** follows Lampa's UI language automatically; ignores `kind === 'descriptions'` tracks to prevent false `CC` badges and calls `unloadModule('captions')` when no matching track exists.
 - 🌙 **Screensaver & mobile Wake Lock guard:** disables `Lampa.Screensaver` (25s keepalive) and acquires the **Screen Wake Lock API** during active playback (re-acquired on `visibilitychange`), releasing Wake Lock on pause and cleanly restoring everything on close.
 - 🕓 **Isolated watch history:** watched items never pollute Lampa's global history — stored locally in `yt_aic_recent_v1`.
