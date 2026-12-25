@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.4.2-diag';
+    var PLUGIN_VERSION = '2.5.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -739,12 +739,6 @@
         return (v === 'strict') ? 'strict' : 'wide';
     }
 
-    /* [TEMP-DIAG-ABR] */
-    function getSettingYtHost() {
-        var v = String(storageGet('yt_aicinema_yt_host', 'youtube') || 'youtube').toLowerCase();
-        return (v === 'nocookie') ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com';
-    }
-
     function formatYtQualityLabel(q) {
         var map = {
             highres: '4K+',
@@ -758,9 +752,8 @@
             tiny: '144p'
         };
         var s = String(q || '').toLowerCase();
-        return (s && Object.prototype.hasOwnProperty.call(map, s)) ? map[s] : (s ? s.toUpperCase() : '?');
+        return (s && Object.prototype.hasOwnProperty.call(map, s)) ? map[s] : '';
     }
-    /* [/TEMP-DIAG-ABR] */
 
     function getSettingMaxQuality() {
         var v = String(storageGet('yt_aicinema_max_quality', 'hd1080') || 'hd1080').toLowerCase();
@@ -3248,14 +3241,6 @@
         ccBtn.textContent = 'CC';
         controlsRow.appendChild(ccBtn);
 
-        /* [TEMP-DIAG-ABR] */
-        var abrResetBtn = document.createElement('button');
-        abrResetBtn.type = 'button';
-        abrResetBtn.className = 'yt-aic-yt-ctrl-btn yt-aic-yt-ctrl-btn--abr';
-        abrResetBtn.textContent = '↻ ABR';
-        controlsRow.appendChild(abrResetBtn);
-        /* [/TEMP-DIAG-ABR] */
-
         var stopBtn = document.createElement('button');
         stopBtn.type = 'button';
         stopBtn.className = 'yt-aic-yt-ctrl-btn yt-aic-yt-ctrl-btn--stop';
@@ -3275,10 +3260,6 @@
             playlist: plInfo.playlist,
             index: plInfo.index,
             lang: uiLang,
-            /* [TEMP-DIAG-ABR] */
-            ytHost: (opts && opts.ytHost) ? String(opts.ytHost) : getSettingYtHost(),
-            startSec: (opts && typeof opts.startSec === 'number' && opts.startSec > 0) ? Math.floor(opts.startSec) : 0,
-            /* [/TEMP-DIAG-ABR] */
             ccLang: subCfg.lang || uiLang,
             ccEnabled: !!subCfg.enable,
             ccAvailable: null,
@@ -3366,24 +3347,13 @@
         function updateBadgeText() {
             var parts = [];
             if (session.state === 2) parts.push(tr('yt_aic_paused', 'Пауза'));
-            /* [TEMP-DIAG-ABR] */
             var qNow = '';
-            var qMax = '';
             try {
                 if (session.player && typeof session.player.getPlaybackQuality === 'function') {
-                    qNow = session.player.getPlaybackQuality();
-                }
-                if (session.player && typeof session.player.getAvailableQualityLevels === 'function') {
-                    var lvls = session.player.getAvailableQualityLevels();
-                    if (lvls && lvls.length) qMax = lvls[0];
+                    qNow = formatYtQualityLabel(session.player.getPlaybackQuality());
                 }
             } catch (eq) {}
-            var hostTag = (session.ytHost && session.ytHost.indexOf('nocookie') !== -1) ? 'NC' : 'YT';
-            var iw = window.innerWidth || 0;
-            var fw = session.frameW || iw;
-            var qLabel = formatYtQualityLabel(qNow) + (qMax ? ('/' + formatYtQualityLabel(qMax)) : '');
-            parts.push(qLabel + ' [' + hostTag + ' ' + fw + '←' + iw + ']');
-            /* [/TEMP-DIAG-ABR] */
+            if (qNow) parts.push(qNow);
             if (!session.ccEnabled) {
                 parts.push(tr('yt_aic_cc_off', 'CC: выкл'));
             } else if (session.ccAvailable === true && session.ccVerifiedLang) {
@@ -3555,28 +3525,6 @@
             applyCaptions(session.player, session.ccLang, session.ccEnabled, session);
             showHud(true);
         });
-        /* [TEMP-DIAG-ABR] */
-        bindTap(abrResetBtn, function () {
-            if (session.destroyed) return;
-            var cur = safeCallPlayerNum(session.player, 'getCurrentTime');
-            var nextHost = (session.ytHost && session.ytHost.indexOf('nocookie') !== -1)
-                ? 'https://www.youtube.com'
-                : 'https://www.youtube-nocookie.com';
-            var nextTag = (nextHost.indexOf('nocookie') !== -1) ? 'youtube-nocookie.com' : 'youtube.com';
-            var curVideo = session.video;
-            var curList = session.playlist;
-            var nextOpts = {
-                lang: session.lang,
-                isSeries: !!(opts && opts.isSeries),
-                ytHost: nextHost,
-                startSec: Math.floor(cur > 1 ? cur : 0)
-            };
-            if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
-                Lampa.Noty.show('ABR reset → ' + nextTag + ' @ ' + formatTime(nextOpts.startSec));
-            }
-            openCleanYtPlayer(curVideo, curList, nextOpts);
-        });
-        /* [/TEMP-DIAG-ABR] */
         bindTap(stopBtn, function () { closeCleanYtOverlay(true); });
         bindTap(hudBarHit, function (e) {
             if (!session.player || session.destroyed) return;
@@ -3657,9 +3605,6 @@
                 disablekb: 1
             };
             if (subCfg.ccLangPref) vars.cc_lang_pref = subCfg.ccLangPref;
-            /* [TEMP-DIAG-ABR] */
-            if (session.startSec > 0) vars.start = session.startSec;
-            /* [/TEMP-DIAG-ABR] */
 
             try {
                 var proto = window.location && window.location.protocol;
@@ -3672,9 +3617,6 @@
             try {
                 var initM = computeFrameMetrics();
                 session.player = new window.YT.Player(elId, {
-                    /* [TEMP-DIAG-ABR] */
-                    host: session.ytHost || 'https://www.youtube.com',
-                    /* [/TEMP-DIAG-ABR] */
                     videoId: String(video.ytId),
                     width: initM.frameW,
                     height: initM.frameH,
@@ -5065,24 +5007,6 @@
                 description: tr('yt_aic_set_qual_descr', 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)')
             }
         });
-        /* [TEMP-DIAG-ABR] */
-        Lampa.SettingsApi.addParam({
-            component: 'yt_aicinema',
-            param: {
-                name: 'yt_aicinema_yt_host',
-                type: 'select',
-                values: {
-                    youtube: 'youtube.com (обычный)',
-                    nocookie: 'youtube-nocookie.com (тест ABR)'
-                },
-                default: 'youtube'
-            },
-            field: {
-                name: '[DIAG] Хост YouTube IFrame',
-                description: 'Временная диагностика ABR: переключение origin между youtube.com и youtube-nocookie.com'
-            }
-        });
-        /* [/TEMP-DIAG-ABR] */
         Lampa.SettingsApi.addParam({
             component: 'yt_aicinema',
             param: {
