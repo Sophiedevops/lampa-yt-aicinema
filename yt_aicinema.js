@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.4.1-diag';
+    var PLUGIN_VERSION = '2.4.2-diag';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -3006,12 +3006,31 @@
     function applyQualityCap(player) {
         if (!player) return;
         var q = getSettingMaxQuality();
-        if (q === 'highres') return;
+        var target = q;
+        if (q === 'highres') {
+            var levels = null;
+            try {
+                if (typeof player.getAvailableQualityLevels === 'function') {
+                    levels = player.getAvailableQualityLevels();
+                }
+            } catch (el) {}
+            target = '';
+            if (levels && levels.length) {
+                var order = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720'];
+                for (var i = 0; i < order.length; i++) {
+                    for (var j = 0; j < levels.length; j++) {
+                        if (levels[j] === order[i]) { target = order[i]; break; }
+                    }
+                    if (target) break;
+                }
+            }
+            if (!target) return;
+        }
         try {
-            if (typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange(q, q);
+            if (typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange(target, target);
         } catch (e1) {}
         try {
-            if (typeof player.setPlaybackQuality === 'function') player.setPlaybackQuality(q);
+            if (typeof player.setPlaybackQuality === 'function') player.setPlaybackQuality(target);
         } catch (e2) {}
     }
 
@@ -3283,18 +3302,39 @@
         };
         active_yt_overlay = session;
 
-        function applyCrop() {
+        function computeFrameMetrics() {
             var iw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
             var ih = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
+            var q = getSettingMaxQuality();
+            var scale = 1;
+            var frameW = iw;
+            var frameH = ih + 120;
+            var trStr = 'translateY(-60px)';
+
+            if (!isLegacySmartTv()) {
+                var minW = (q === 'hd720') ? 1280 : 1920;
+                if (iw > 0 && iw < minW) {
+                    scale = iw / minW;
+                    frameW = minW;
+                    frameH = Math.ceil(ih / scale) + 120;
+                    trStr = 'scale(' + scale.toFixed(6) + ') translateY(-60px)';
+                }
+            }
+            return { iw: iw, ih: ih, scale: scale, frameW: frameW, frameH: frameH, transform: trStr };
+        }
+
+        function applyCrop() {
+            var m = computeFrameMetrics();
+            session.frameW = m.frameW;
             frame.style.position = 'absolute';
             frame.style.top = '0';
             frame.style.left = '0';
-            frame.style.width = iw + 'px';
-            frame.style.height = (ih + 120) + 'px';
+            frame.style.width = m.frameW + 'px';
+            frame.style.height = m.frameH + 'px';
             frame.style.webkitTransformOrigin = 'left top';
             frame.style.transformOrigin = 'left top';
-            frame.style.webkitTransform = 'translateY(-60px)';
-            frame.style.transform = 'translateY(-60px)';
+            frame.style.webkitTransform = m.transform;
+            frame.style.transform = m.transform;
             frame.style.pointerEvents = 'none';
             var curMount = document.getElementById(elId);
             if (curMount) {
@@ -3328,15 +3368,21 @@
             if (session.state === 2) parts.push(tr('yt_aic_paused', 'Пауза'));
             /* [TEMP-DIAG-ABR] */
             var qNow = '';
+            var qMax = '';
             try {
                 if (session.player && typeof session.player.getPlaybackQuality === 'function') {
                     qNow = session.player.getPlaybackQuality();
                 }
+                if (session.player && typeof session.player.getAvailableQualityLevels === 'function') {
+                    var lvls = session.player.getAvailableQualityLevels();
+                    if (lvls && lvls.length) qMax = lvls[0];
+                }
             } catch (eq) {}
             var hostTag = (session.ytHost && session.ytHost.indexOf('nocookie') !== -1) ? 'NC' : 'YT';
             var iw = window.innerWidth || 0;
-            var dpr = (typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0) ? window.devicePixelRatio.toFixed(1) : '1';
-            parts.push(formatYtQualityLabel(qNow) + ' [' + hostTag + ' ' + iw + 'x' + dpr + ']');
+            var fw = session.frameW || iw;
+            var qLabel = formatYtQualityLabel(qNow) + (qMax ? ('/' + formatYtQualityLabel(qMax)) : '');
+            parts.push(qLabel + ' [' + hostTag + ' ' + fw + '←' + iw + ']');
             /* [/TEMP-DIAG-ABR] */
             if (!session.ccEnabled) {
                 parts.push(tr('yt_aic_cc_off', 'CC: выкл'));
@@ -3624,13 +3670,14 @@
             } catch (eo) {}
 
             try {
+                var initM = computeFrameMetrics();
                 session.player = new window.YT.Player(elId, {
                     /* [TEMP-DIAG-ABR] */
                     host: session.ytHost || 'https://www.youtube.com',
                     /* [/TEMP-DIAG-ABR] */
                     videoId: String(video.ytId),
-                    width: '100%',
-                    height: '100%',
+                    width: initM.frameW,
+                    height: initM.frameH,
                     playerVars: vars,
                     events: {
                         onReady: function () {
