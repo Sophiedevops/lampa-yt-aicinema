@@ -1,0 +1,177 @@
+# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.1.0)
+
+<p align="center">
+  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.1.0-722ED1?style=for-the-badge" alt="Version 2.1.0"></a>
+  <img src="https://img.shields.io/badge/Lampa-Plugin-0066DC?style=for-the-badge" alt="Lampa Plugin">
+  <img src="https://img.shields.io/badge/ES5-Strict-ff69b4?style=for-the-badge" alt="ES5 Strict">
+  <img src="https://img.shields.io/badge/Shelves-25-13C2C2?style=for-the-badge" alt="25 Shelves">
+  <img src="https://img.shields.io/badge/Platform-Smart%20TV%20%7C%20Android%20TV%20%7C%20Web-52C41A?style=for-the-badge" alt="Platform">
+  <img src="https://img.shields.io/badge/Languages-RU%20%7C%20UK%20%7C%20BE%20%7C%20EN-FA8C16?style=for-the-badge" alt="Languages">
+  <img src="https://img.shields.io/badge/Catalog-Daily%20Auto--Update-E62117?style=for-the-badge" alt="Daily Auto-Update">
+</p>
+
+<p align="center">
+  <b><a href="#-русский">🇷🇺 Русский</a> &nbsp;|&nbsp; <a href="#-english">🇬🇧 English</a></b>
+</p>
+
+---
+
+## 🇷🇺 Русский
+
+**AI Cinema YT** — самостоятельный **ES5-плагин** для медиацентра [Lampa](https://github.com/yumata/lampa), превращающий YouTube в чистый, курируемый кинотеатр **ИИ-фильмов, анимации и музыкальных ИИ-клипов** без сторонних агрегаторов, без API-ключа YouTube и без собственного сервера.
+
+### ⚡ Быстрая установка в Lampa
+
+> ⚠️ **Важно:** в современных браузерах и Android WebView **всегда используйте `cdn.jsdelivr.net`** — `raw.githubusercontent.com` отдаёт `Content-Type: text/plain` с заголовком `X-Content-Type-Options: nosniff`, из-за чего Chromium блокирует выполнение скрипта (`ERR_BLOCKED_BY_ORB`).
+
+| Вариант | Ссылка для подключения | Статус |
+| :--- | :--- | :--- |
+| **🥇 jsDelivr CDN (рекомендуется)** | `https://cdn.jsdelivr.net/gh/Sophiedevops/lampa-yt-aicinema@main/yt_aicinema.js` | `application/javascript`, быстро и надёжно |
+| **🥈 Githack CDN (резерв)** | `https://raw.githack.com/Sophiedevops/lampa-yt-aicinema/main/yt_aicinema.js` | Зеркало на случай недоступности jsDelivr |
+| **📄 GitHub Raw (только просмотр/старые клиенты)** | `https://raw.githubusercontent.com/Sophiedevops/lampa-yt-aicinema/main/yt_aicinema.js` | `text/plain` + `nosniff` |
+
+1. Откройте в Lampa: **Настройки ⚙️ → Расширения → Добавить плагин**.
+2. Вставьте ссылку **`cdn.jsdelivr.net`** из таблицы выше.
+3. Перезапустите Lampa — в меню появится раздел **«AI Cinema YT»**.
+
+---
+
+### ✨ Ключевые возможности (`v2.1.0`)
+
+- ⚡ **Мгновенный старт (~0.8 с) через CDN-каталог:** витрина открывается из статического [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, кэш 2 ч), который **ежедневно обновляется в `04:00 UTC`** через GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)).
+- 🎯 **Precision-first фильтр происхождения ИИ (`hasStrongAiProvenance`):** в каталоге остаются именно *сгенерированные* ИИ работы (Runway, Sora, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, формулы создания, технические подписи `Prompt:/Seed:` и проверенные студии), а обучалки, обзоры, научные конференции, панели, реакции, Shorts (`< 90с`) и обычные фильмы *про* ИИ отсеиваются.
+- 🛡️ **Автоматический динамический чёрный список каналов:** канал, дважды попавшийся на туториалах/обзорах/конференциях, автоматически скрывается во всех разделах (`yt_aic_dyn_bl_v1`).
+- 🗂️ **Лаконичный интерфейс:** в верхней строке — **только кнопка «Поиск»**, на каждой полке справа сразу доступна кнопка **«Еще»**, а под каждой карточкой выводятся ровное 2-строчное описание и метаданные (`Автор · Длительность`, строго через `textContent`).
+- ∞ **Глубокий скролл 1000+ карточек и `UULF`/`PL` browse:** потоковый курсор по расширенным генератор-запросам (`continuation` на TV / многостраничный Invidious JSON API `?page=1..8` в браузере) + поддержка чтения лент каналов `VLUULF...` (без Shorts) и плейлистов `VLPL...`.
+- 📺 **Clean YouTube Overlay + управление с тача и пульта:** чистый оверлей без лишнего интерфейса YouTube (`▶/❚❚`, `✕`, `-15с/+15с`, `CC`, `■ Стоп`, кликабельный прогресс-бар + пульт ТВ), предбуфер старта (`0 / 5 / 8 с`).
+- 🌍 **Честные субтитры `CC` для 4 языков (`ru / uk / be / en`):** автоматическая привязка к языку интерфейса Lampa; дорожки `kind === 'descriptions'` не вызывают ложный бейдж `CC`, при отсутствии дорожки вызывается `unloadModule('captions')`.
+- 🌙 **Защита от скринсейвера Lampa и сна смартфона:** во время воспроизведения автоматически отключается `Lampa.Screensaver` (keepalive каждые 25 с) и удерживается экран активным через **Screen Wake Lock API** (с перезахватом при возврате на вкладку); на паузе Wake Lock отпускается, при закрытии всё восстанавливается.
+- 🕓 **Изолированная история:** просмотренные ролики не засоряют общую историю Lampa и хранятся в собственной полке `yt_aic_recent_v1`.
+
+> ⏱️ **Почему глубокая подгрузка карточек намеренно замедлена?**
+> Хотя стартовая витрина открывается мгновенно (~0.8 с) из CDN-каталога, при глубокой прокрутке разделов и живом поиске плагин **намеренно выдерживает паузы** (`500 мс` между запросами в очереди + `500–650 мс` при скролле + экспоненциальный бэкофф при `429`/`403`). Это сделано специально:
+> 1. **Антифрод YouTube / Invidious** — защищает ваш IP-адрес от временных блокировок (`429`/`403`) при пролистывании 1000+ карточек без API-ключа.
+> 2. **Плавность на слабых Smart TV** — не перегружает память и процессор старых телевизоров и Android-приставок.
+
+---
+
+### 🗂️ 25 тематических полок
+
+| Группа | Полки |
+| :--- | :--- |
+| **Витрина и хронометраж (5)** | Фестивали и студии · Топ ИИ-кино · Новинки · Короткометражки (4.5+ мин) · Полные фильмы (10+ мин) |
+| **Музыка (3)** | **Музыка** *(первой)* · Электроника (Deep House / Trance / Techno / Progressive) · Female Vocal Trance |
+| **Жанры (17)** | Sci-Fi · Стимпанк · Киберпанк · Фэнтези · **Анимация** · **Аниме** · ASMR / Без слов · Ужасы и мистика · Триллер / Нуар · Драма · Экшен · Исторические и эпос · Космос и документальное · Комедия · Постапокалипсис и катастрофы · Романтика и мелодрама · Приключения и вестерн |
+
+---
+
+### ⚙️ Настройки в Lampa
+
+| Параметр | Значения | Описание |
+| :--- | :--- | :--- |
+| **Режим отбора** | `Строгий` *(по умолчанию)* / `Широкий` | Строгий требует сильный маркер ИИ-генерации; Широкий показывает больше результатов |
+| **Предбуферизация старта** | `Выкл (0с)` / `5 сек` / `8 сек` | Накопление буфера перед стартом в чистом оверлее |
+| **Язык субтитров** | `Авто (Lampa)` / `RU` / `UK` / `BE` / `EN` / `Выкл` | На музыкальных клипах по умолчанию отключены |
+| **Сервер `yt-dlp`** | URL *(опционально)* | Только если в глобальных настройках Lampa выбран внешний плеер |
+| **CORS-прокси (Web)** | URL *(опционально)* | Только для Desktop Web (на Android TV запросы идут напрямую) |
+
+---
+
+### 🔒 Безопасность и архитектура
+
+- **Строгий ES5:** полная совместимость со старыми WebView (Android 7.x, Smart TV).
+- **Защита от XSS и инъекций:** единственный `innerHTML` во всём файле — статическая SVG-иконка поиска; все заголовки, каналы и описания вставляются только через `textContent` после `stripTags` и удаления управляющих символов. `eval`, `document.write`, `new Function` отсутствуют.
+- **Prototype Pollution & SSRF:** проверка `isSafeKey` + `Object.prototype.hasOwnProperty.call`, отклонение `@` userinfo и локальных/приватных IPv4/IPv6, канонические превью `https://i.ytimg.com/vi/<id>/hqdefault.jpg`.
+- **Индексатор [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py):** только Python stdlib, гейт чистоты канала **≥ 85% ИИ-контента и 0 slop**, `ipaddress` + запрет авто-редиректов, блокировка `DOCTYPE`/`ENTITY`, атомарная запись `.tmp` + `os.replace` (не перезаписывает каталог при `< 50` видео).
+
+### 🏗️ Структура репозитория
+
+```text
+lampa-yt-aicinema/
+├── yt_aicinema.js                              # ES5-плагин Lampa (v2.1.0)
+├── yt_aicinema_catalog.json                    # Статический каталог (обновляется ежедневно)
+├── scripts/
+│   └── build_yt_aicinema_catalog.py            # Офлайн-индексатор (Python stdlib, RSS + Invidious)
+├── .github/
+│   └── workflows/
+│       └── update-yt-aicinema-catalog.yml      # Ежедневный cron (04:00 UTC) + валидация JSON
+└── README.md                                   # Документация (RU + EN)
+```
+
+---
+
+## 🇬🇧 English
+
+**AI Cinema YT** is a standalone **strict ES5 plugin** for the [Lampa](https://github.com/yumata/lampa) media center that turns YouTube into a clean, curated cinema of **AI-generated films, animation, and music videos** — with no third-party aggregator websites, no YouTube API key, and no custom backend.
+
+### ⚡ Quick Install in Lampa
+
+> ⚠️ **Important:** on modern browsers and Android WebView, **always use `cdn.jsdelivr.net`** — `raw.githubusercontent.com` responds with `Content-Type: text/plain` and `X-Content-Type-Options: nosniff`, causing Chromium to block script execution (`ERR_BLOCKED_BY_ORB`).
+
+| Option | Plugin URL | Notes |
+| :--- | :--- | :--- |
+| **🥇 jsDelivr CDN (recommended)** | `https://cdn.jsdelivr.net/gh/Sophiedevops/lampa-yt-aicinema@main/yt_aicinema.js` | `application/javascript`, fast & reliable |
+| **🥈 Githack CDN (backup)** | `https://raw.githack.com/Sophiedevops/lampa-yt-aicinema/main/yt_aicinema.js` | Fallback mirror if jsDelivr is unreachable |
+| **📄 GitHub Raw (view / legacy only)** | `https://raw.githubusercontent.com/Sophiedevops/lampa-yt-aicinema/main/yt_aicinema.js` | `text/plain` + `nosniff` |
+
+1. Open Lampa: **Settings ⚙️ → Extensions → Add plugin**.
+2. Paste the **`cdn.jsdelivr.net`** URL above.
+3. Restart Lampa — **AI Cinema YT** will appear in the main menu.
+
+---
+
+### ✨ Highlights (`v2.1.0`)
+
+- ⚡ **Instant startup (~0.8s) via CDN catalog:** loads the showcase from static [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, 2h cache), **automatically rebuilt daily at `04:00 UTC`** via GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)).
+- 🎯 **Precision-first AI provenance gate (`hasStrongAiProvenance`):** keeps videos *created with* AI (Sora, Runway, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, creation formulas, author signatures like `Prompt:/Seed:`, verified studios) while filtering out tutorials, reviews, academic conferences, panels, reactions, Shorts (`< 90s`), and ordinary films *about* AI.
+- 🛡️ **Dynamic channel blacklist:** any channel flagged twice for tutorials/reviews/conferences is automatically hidden across every shelf (`yt_aic_dyn_bl_v1`).
+- 🗂️ **Clean, clutter-free UI:** Row 1 contains **only the Search button**, every catalog shelf displays the **"More"** button immediately on the right, and cards show aligned 2-line descriptions/metadata (`Author · Duration`, rendered strictly via `textContent`).
+- ∞ **1000+ deep scroll & `UULF`/`PL` browse:** stateful streaming cursor with generator-oriented query expansion (`continuation` tokens on TV / multi-page Invidious JSON API `?page=1..8` on Web) + native channel upload feeds `VLUULF...` (Shorts excluded) and playlists `VLPL...`.
+- 📺 **Clean YouTube Overlay (Touch + TV Remote):** distraction-free overlay (`▶/❚❚`, `✕`, `-15s/+15s`, `CC`, `■ Stop`, clickable progress bar + TV remote keys) with configurable start pre-buffer (`0 / 5 / 8s`).
+- 🌍 **Honest 4-language `CC` (`ru / uk / be / en`):** follows Lampa's UI language automatically; ignores `kind === 'descriptions'` tracks to prevent false `CC` badges and calls `unloadModule('captions')` when no matching track exists.
+- 🌙 **Screensaver & mobile Wake Lock guard:** disables `Lampa.Screensaver` (25s keepalive) and acquires the **Screen Wake Lock API** during active playback (re-acquired on `visibilitychange`), releasing Wake Lock on pause and cleanly restoring everything on close.
+- 🕓 **Isolated watch history:** watched items never pollute Lampa's global history — stored locally in `yt_aic_recent_v1`.
+
+> ⏱️ **Why is deep card loading intentionally throttled?**
+> While the initial showcase loads almost instantly (~0.8s) from the CDN catalog, live browsing and deep pagination are **intentionally paced** (`500 ms` request queue interval + `500–650 ms` scroll delay + exponential backoff on `429`/`403`). This is by design to:
+> 1. **Avoid YouTube / Invidious anti-fraud limits** — protects your IP from `429`/`403` rate-limiting when scrolling 1000+ cards without an API key.
+> 2. **Keep low-RAM Smart TVs smooth** — prevents UI freezes on older TVs and Android TV boxes.
+
+---
+
+### 🗂️ 25 Curated Shelves
+
+| Group | Shelves |
+| :--- | :--- |
+| **Showcase & Length (5)** | Festivals & Studios · Top AI Cinema · New Releases · Short Films (4.5+ min) · Full Movies (10+ min) |
+| **Music (3)** | **Music** *(first)* · Electronic (Deep House / Trance / Techno / Progressive) · Female Vocal Trance |
+| **Genres (17)** | Sci-Fi · Steampunk · Cyberpunk · Fantasy · **Animation** · **Anime** · ASMR / No Talking · Horror & Mystery · Thriller / Noir · Drama · Action · Historical & Epic · Space & Documentary · Comedy · Post-Apocalyptic & Disaster · Romance & Melodrama · Adventure & Western |
+
+---
+
+### 🔒 Security & Compatibility
+
+- **Strict ES5:** runs smoothly on older WebViews (Android 7.x, legacy Smart TVs).
+- **XSS-safe DOM:** the single `innerHTML` usage in the entire plugin is the static `ICON_SEARCH` SVG constant; all dynamic text goes through `textContent` after tag and control-character stripping. Zero `eval`, `document.write`, or `new Function`.
+- **Prototype Pollution & SSRF hardening:** `isSafeKey` + `Object.prototype.hasOwnProperty.call`, fail-closed `@` userinfo and private IPv4/IPv6 checks, canonical `https://i.ytimg.com/vi/<id>/hqdefault.jpg` thumbnails.
+- **Indexer ([`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)):** Python stdlib only, **≥ 85% AI purity / 0 slop** channel gate, `ipaddress` DNS validation + redirect re-validation, XML `DOCTYPE`/`ENTITY` blocking, atomic `.tmp` + `os.replace` writes (refuses to overwrite with `< 50` videos).
+
+### 🏗️ Repository Layout
+
+```text
+lampa-yt-aicinema/
+├── yt_aicinema.js                              # Lampa ES5 plugin (v2.1.0)
+├── yt_aicinema_catalog.json                    # Daily static CDN catalog
+├── scripts/
+│   └── build_yt_aicinema_catalog.py            # Offline indexer (Python stdlib, RSS + Invidious)
+├── .github/
+│   └── workflows/
+│       └── update-yt-aicinema-catalog.yml      # Daily cron (04:00 UTC) + JSON validation
+└── README.md                                   # Bilingual docs (RU + EN)
+```
+
+---
+
+<p align="center">
+  Made for <a href="https://github.com/yumata/lampa">Lampa</a> · Standalone release extracted from <a href="https://github.com/Sophiedevops/lampa-ai-video-plugins">lampa-ai-video-plugins</a>
+</p>
