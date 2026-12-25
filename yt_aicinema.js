@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.2.0';
+    var PLUGIN_VERSION = '2.3.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -337,6 +337,8 @@
         '.card__ytAic-badge { position: absolute; left: 0.6em; bottom: 0.6em; padding: 0.2em 0.45em; border-radius: 0.4em; background: rgba(0, 0, 0, 0.8); font-size: 0.76em; font-weight: 700; line-height: 1.2; color: #fff; pointer-events: none; z-index: 2; }',
         '.card__ytAic-badge--dur { left: auto; right: 0.6em; bottom: 0.6em; }',
         '.card__ytAic-badge--wl { left: 0.6em; top: 0.6em; bottom: auto; background: rgba(16, 185, 129, 0.9); }',
+        '.card__ytAic-badge--series { left: 0.6em; top: 0.6em; bottom: auto; background: rgba(114, 46, 209, 0.92); }',
+        '.card__ytAic-badge--series.is-shifted { left: 3.1em; }',
         '.card__ytAic-badge--hd { left: auto; right: 0.6em; top: 0.6em; bottom: auto; background: rgba(24, 144, 255, 0.9); }',
         '.card--yt-aic-tile .card__view { background: rgba(255, 255, 255, 0.09); }',
         '.card--yt-aic-tile .card__img { display: none !important; }',
@@ -463,6 +465,10 @@
         yt_aic_rewind_15:                { ru: '⏪ -15с', uk: '⏪ -15с', be: '⏪ -15с', en: '⏪ -15s' },
         yt_aic_forward_15:               { ru: '+15с ⏩', uk: '+15с ⏩', be: '+15с ⏩', en: '+15s ⏩' },
         yt_aic_yt_fallback:              { ru: 'Оверлей YouTube недоступен — системный плеер', uk: 'Оверлей YouTube недоступний — системний плеєр', be: 'Оверлей YouTube недаступны — сістэмны плэер', en: 'YouTube overlay unavailable — falling back to native player' },
+        yt_aic_embed_blocked:            { ru: 'Владелец запретил встраивание (151) — пробуем прямой поток', uk: 'Власник заборонив вбудовування (151) — пробуємо прямий потік', be: 'Уладальнік забараніў убудаванне (151) — спрабуем прамы паток', en: 'Owner disabled embedding (151) — trying direct stream' },
+        yt_aic_episodes:                 { ru: 'Серии', uk: 'Серії', be: 'Серыі', en: 'Episodes' },
+        yt_aic_ep_label:                 { ru: 'Серия', uk: 'Серія', be: 'Серыя', en: 'Episode' },
+        yt_aic_ep_badge:                 { ru: 'СЕРИАЛ', uk: 'СЕРІАЛ', be: 'СЕРЫЯЛ', en: 'SERIES' },
         yt_aic_ytdlp_offline:            { ru: 'Сервер yt-dlp недоступен — пробуем резервный запуск', uk: 'Сервер yt-dlp недоступний — пробуємо резервний запуск', be: 'Сервер yt-dlp недаступны — спрабуем рэзервовы запуск', en: 'yt-dlp server unreachable — trying fallback' },
         yt_aic_wl_badge:                 { ru: 'WL', uk: 'WL', be: 'WL', en: 'WL' }
     };
@@ -481,6 +487,8 @@
     var cdn_catalog_inflight = false;
     var cdn_catalog_cbs = [];
     var cdn_trusted_channels = {};
+    var series_mem_cache = {};
+    var SERIES_CACHE_TTL = 30 * 60 * 1000;
     var opened_yt_ids = {};
     var card_modules = null;
     var play_lock_until = 0;
@@ -3118,7 +3126,7 @@
         var prevCtrl = active_yt_overlay ? active_yt_overlay.prevController : getCurrentControllerName();
         closeCleanYtOverlay(false);
 
-        var plInfo = normalizeCleanPlaylist(video, list);
+        var plInfo = normalizeCleanPlaylist(video, (opts && opts.isSeries && list) ? list : [video]);
         var uiLang = (opts && opts.lang) ? String(opts.lang) : getLampaLang();
         var subCfg = resolveSubtitleConfig(video, uiLang);
         var prebufSec = getSettingPrebuf();
@@ -3590,8 +3598,6 @@
                 disablekb: 1
             };
             if (subCfg.ccLangPref) vars.cc_lang_pref = subCfg.ccLangPref;
-            var maxQ = getSettingMaxQuality();
-            if (maxQ === 'hd720' || maxQ === 'hd1080') vars.vq = maxQ;
 
             try {
                 var proto = window.location && window.location.protocol;
@@ -3664,23 +3670,51 @@
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
                                 stopPrebufStatus();
                                 releaseWakeLockOnly(session);
-                                if (session.index >= 0 && session.index + 1 < session.playlist.length) {
-                                    openCleanYtPlayer(session.playlist[session.index + 1], session.playlist, opts);
-                                } else {
-                                    closeCleanYtOverlay(true);
-                                }
+                                closeCleanYtOverlay(true);
                                 return;
                             }
                             updateHud();
                         },
                         onError: function (ev) {
-                            if (session.destroyed) return;
+                            if (session.destroyed || session.fallbackStarted) return;
                             var code = (ev && typeof ev.data !== 'undefined') ? ev.data : '';
-                            if ((code === 101 || code === 150) && isTvOrAndroid() && window.Android && typeof Android.openYoutube === 'function') {
+                            var isEmbedBlocked = (code === 101 || code === 150 || code === 151);
+                            if (isEmbedBlocked) {
                                 var yid = session.video && session.video.ytId;
-                                closeCleanYtOverlay(true);
-                                if (yid) {
+                                var fv = session.video;
+                                if (isTvOrAndroid() && window.Android && typeof Android.openYoutube === 'function' && yid) {
+                                    session.fallbackStarted = true;
+                                    closeCleanYtOverlay(true);
                                     try { Android.openYoutube(yid); return; } catch (ea) {}
+                                }
+                                var srv = getYtDlpServer();
+                                if (srv && fv) {
+                                    session.fallbackStarted = true;
+                                    closeCleanYtOverlay(false);
+                                    play_lock_until = 0;
+                                    playViaYtDlpServer(fv, srv, session.lang, [fv]);
+                                    return;
+                                }
+                                if (!(opts && opts.fromDirect) && fv && yid) {
+                                    session.fallbackStarted = true;
+                                    closeCleanYtOverlay(false);
+                                    play_lock_until = 0;
+                                    if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
+                                        Lampa.Noty.show(tr('yt_aic_embed_blocked', 'Владелец запретил встраивание (151) — пробуем прямой поток').replace('151', String(code)));
+                                    }
+                                    resolveHybridCascade(yid, session.lang, function (res) {
+                                        if (res && res.url && window.Lampa && Lampa.Player && Lampa.Player.play) {
+                                            Lampa.Player.play({
+                                                url: res.url,
+                                                title: fv.title || MENU_TITLE,
+                                                subtitles: [],
+                                                timeline: { hash: 'yt_aicinema_' + yid, title: fv.title || MENU_TITLE }
+                                            });
+                                            return;
+                                        }
+                                        playYoutubeNative(fv, [fv]);
+                                    });
+                                    return;
                                 }
                             }
                             fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер') + (code !== '' ? ' (' + code + ')' : ''));
@@ -3853,28 +3887,30 @@
         var chosen = buildYoutubePlayItem(video);
         if (!chosen) { play_lock_until = 0; return; }
 
-        var playlist = [];
-        var seen = {};
-        var hasChosen = false;
-        var src = (list && list.length) ? list : [video];
-        for (var i = 0; i < src.length && playlist.length < 50; i++) {
-            var item = buildYoutubePlayItem(src[i]);
-            if (!item || !isSafeKey(item.id) || seen[item.id]) continue;
-            seen[item.id] = true;
-            if (item.id === chosen.id) hasChosen = true;
-            playlist.push(item);
-        }
-        if (!hasChosen) {
-            if (playlist.length >= 50) playlist.pop();
-            var clone = buildYoutubePlayItem(video);
-            if (clone) playlist.unshift(clone);
+        var playlist = [chosen];
+        if (video && video._isSeries && list && list.length > 1) {
+            playlist = [];
+            var seen = {};
+            var hasChosen = false;
+            for (var i = 0; i < list.length && playlist.length < 50; i++) {
+                var item = buildYoutubePlayItem(list[i]);
+                if (!item || !isSafeKey(item.id) || seen[item.id]) continue;
+                seen[item.id] = true;
+                if (item.id === chosen.id) hasChosen = true;
+                playlist.push(item);
+            }
+            if (!hasChosen) {
+                if (playlist.length >= 50) playlist.pop();
+                var clone = buildYoutubePlayItem(video);
+                if (clone) playlist.unshift(clone);
+            }
         }
         chosen.playlist = playlist;
 
         try {
             if (window.Lampa && Lampa.Player && typeof Lampa.Player.play === 'function') {
                 Lampa.Player.play(chosen);
-                if (typeof Lampa.Player.playlist === 'function') Lampa.Player.playlist(playlist);
+                if (playlist.length > 1 && typeof Lampa.Player.playlist === 'function') Lampa.Player.playlist(playlist);
                 return;
             }
             throw new Error('Lampa.Player.play unavailable');
@@ -3922,11 +3958,152 @@
         });
     }
 
-    function openVideo(video, list) {
+    function parseSeriesInfo(title) {
+        var raw = trimStr(stripTags(String(title == null ? '' : title)));
+        if (!raw) return { isSeries: false };
+        var season = 1;
+        var episode = 0;
+        var matchIdx = -1;
+
+        var m = /\bS(\d{1,2})[\s._\-]*E(\d{1,3})\b/i.exec(raw);
+        if (m) {
+            season = parseInt(m[1], 10) || 1;
+            episode = parseInt(m[2], 10) || 0;
+            matchIdx = m.index;
+        }
+        if (!episode) {
+            m = /\b(?:episode|ep\.?|part|pt\.?)\s*#?\s*(\d{1,3})\b/i.exec(raw);
+            if (m) {
+                episode = parseInt(m[1], 10) || 0;
+                matchIdx = m.index;
+            }
+        }
+        if (!episode) {
+            m = /(?:^|[\s|,:\-\(\[])(?:серия|серія|серыя|часть|частина|выпуск)\s*#?\s*(\d{1,3})(?:$|[\s|,:\-\)\]])/i.exec(raw);
+            if (m) {
+                episode = parseInt(m[1], 10) || 0;
+                matchIdx = m.index;
+            }
+        }
+        if (!episode) {
+            m = /\b(\d{1,2})[xх](\d{1,3})\b/i.exec(raw);
+            if (m) {
+                var sNum = parseInt(m[1], 10) || 0;
+                var eNum = parseInt(m[2], 10) || 0;
+                if (sNum >= 1 && sNum <= 20 && eNum >= 1 && eNum <= 99) {
+                    season = sNum;
+                    episode = eNum;
+                    matchIdx = m.index;
+                }
+            }
+        }
+        if (!episode || episode > 500) return { isSeries: false };
+
+        var prefix = matchIdx > 0 ? raw.substring(0, matchIdx) : raw;
+        var base = prefix.split('|')[0];
+        base = trimStr(base.replace(/[\s\-—–:|,;(\[]+$/, '').replace(/^[\s\-—–:|,;(\[]+/, ''));
+        base = trimStr(base.replace(/\b(20\d{2}|4k|8k|hd|uhd|official|ai\s+short\s+film|ai\s+sci[\-\s]?fi\s+short\s+film|short\s+film)\b/gi, '').replace(/\s+/g, ' '));
+        base = trimStr(base.replace(/[\s\-—–:|,;(\[]+$/, ''));
+        if (base.indexOf(' - ') !== -1) {
+            var dashPart = trimStr(base.split(' - ')[0]);
+            if (dashPart.length >= 3) base = dashPart;
+        }
+        if (base.length < 3) return { isSeries: false };
+        var normBase = normalizeTitle(base);
+        if (!normBase || normBase.length < 3) return { isSeries: false };
+        return {
+            isSeries: true,
+            season: season,
+            episode: episode,
+            baseTitle: base,
+            normBase: normBase
+        };
+    }
+
+    function seriesBasesMatch(normA, normB) {
+        if (!normA || !normB) return false;
+        if (normA === normB) return true;
+        var shorter = normA.length <= normB.length ? normA : normB;
+        var longer = normA.length <= normB.length ? normB : normA;
+        if (shorter.length >= 5 && longer.indexOf(shorter) === 0) return true;
+        return false;
+    }
+
+    function findSeriesEpisodes(video, shelfList, callback) {
+        var info = parseSeriesInfo(video && video.title);
+        if (!info.isSeries) return callback([video]);
+
+        var chKey = channelKeyOf(video);
+        var cacheKey = (chKey || 'any') + '|' + info.normBase;
+        if (isSafeKey(cacheKey) && series_mem_cache[cacheKey] && (Date.now() - series_mem_cache[cacheKey].ts) < SERIES_CACHE_TTL) {
+            return callback(series_mem_cache[cacheKey].list.slice());
+        }
+
+        var found = {};
+        var out = [];
+        function addIfMatch(item, allowAnyChannel) {
+            if (!item || !item.ytId || !YT_ID_RE.test(item.ytId) || !isSafeKey(item.ytId)) return;
+            if (found[item.ytId]) return;
+            var pi = parseSeriesInfo(item.title || item.name || '');
+            if (!pi.isSeries || !seriesBasesMatch(info.normBase, pi.normBase)) return;
+            if (!allowAnyChannel && chKey) {
+                var ich = channelKeyOf(item);
+                if (ich && ich !== chKey) return;
+            }
+            found[item.ytId] = true;
+            var copy = {};
+            for (var k in item) {
+                if (isSafeKey(k) && Object.prototype.hasOwnProperty.call(item, k) && k !== '_raw') copy[k] = item[k];
+            }
+            copy.season = pi.season;
+            copy.episode = pi.episode;
+            copy._isSeries = true;
+            out.push(copy);
+        }
+
+        addIfMatch(video, true);
+        if (Array.isArray(shelfList)) {
+            for (var s = 0; s < shelfList.length; s++) addIfMatch(shelfList[s], false);
+        }
+
+        function finish() {
+            out.sort(function (a, b) {
+                return ((a.season || 1) - (b.season || 1)) || ((a.episode || 0) - (b.episode || 0));
+            });
+            if (isSafeKey(cacheKey) && out.length >= 2) {
+                series_mem_cache[cacheKey] = { ts: Date.now(), list: out.slice() };
+            }
+            callback(out);
+        }
+
+        function trySearchFallback() {
+            var q = info.baseTitle + (video.channel ? (' ' + String(video.channel).split('|')[0]) : '');
+            ytSearchPage(q, 1, function (err, res) {
+                if (!err && res && Array.isArray(res.items)) {
+                    for (var i = 0; i < res.items.length; i++) addIfMatch(res.items[i], false);
+                }
+                finish();
+            });
+        }
+
+        if (video.channelId && UC_ID_RE.test(video.channelId)) {
+            ytBrowsePlaylist(video.channelId, 1, function (err, res) {
+                if (!err && res && Array.isArray(res.items)) {
+                    for (var i = 0; i < res.items.length; i++) addIfMatch(res.items[i], false);
+                }
+                if (out.length >= 2) finish();
+                else trySearchFallback();
+            });
+        } else {
+            trySearchFallback();
+        }
+    }
+
+    function openVideoDirect(video, list, opts) {
         if (!video || !video.ytId) return;
         var gp = getGlobalPlayerSetting();
         if (isInnerPlayerSetting(gp)) {
-            openCleanYtPlayer(video, list);
+            openCleanYtPlayer(video, list, opts);
             return;
         }
         var server = getYtDlpServer();
@@ -3935,6 +4112,57 @@
             return;
         }
         playDirect(video, null, list);
+    }
+
+    function openSeriesPicker(video, info, episodes) {
+        if (!episodes || episodes.length < 2 || !window.Lampa || !Lampa.Select || typeof Lampa.Select.show !== 'function') {
+            openVideoDirect(video, [video], { isSeries: false });
+            return;
+        }
+        var items = [];
+        for (var i = 0; i < episodes.length; i++) {
+            var ep = episodes[i];
+            var epLbl = (ep.season > 1 ? ('S' + ep.season + ' ') : '') +
+                tr('yt_aic_ep_label', 'Серия') + ' ' + (ep.episode || (i + 1)) +
+                (ep.lengthText ? (' (' + ep.lengthText + ')') : '');
+            if (ep.title) epLbl += ' · ' + String(ep.title).substring(0, 60);
+            items.push({
+                title: epLbl,
+                selected: ep.ytId === video.ytId,
+                index: i,
+                episodeObj: ep
+            });
+        }
+        try {
+            Lampa.Select.show({
+                title: (info && info.baseTitle) ? info.baseTitle : tr('yt_aic_episodes', 'Серии'),
+                items: items,
+                onSelect: function (sel) {
+                    var idx = (sel && typeof sel.index === 'number') ? sel.index : 0;
+                    var chosen = episodes[idx] || video;
+                    chosen._isSeries = true;
+                    try { Lampa.Controller.toggle('content'); } catch (ec) {}
+                    openVideoDirect(chosen, episodes, { isSeries: true });
+                },
+                onBack: function () {
+                    try { Lampa.Controller.toggle('content'); } catch (ec) {}
+                }
+            });
+        } catch (e) {
+            openVideoDirect(video, [video], { isSeries: false });
+        }
+    }
+
+    function openVideo(video, list) {
+        if (!video || !video.ytId) return;
+        var sInfo = parseSeriesInfo(video.title || video.name || '');
+        if (sInfo.isSeries && !(list && list._skipSeriesCheck)) {
+            findSeriesEpisodes(video, list, function (eps) {
+                openSeriesPicker(video, sInfo, eps);
+            });
+            return;
+        }
+        openVideoDirect(video, [video], { isSeries: false });
     }
 
     function findShelfById(id) {
@@ -4018,6 +4246,12 @@
                 bw.className = 'card__ytAic-badge card__ytAic-badge--wl';
                 bw.textContent = tr('yt_aic_wl_badge', 'WL');
                 view.appendChild(bw);
+            }
+            if (parseSeriesInfo(data.title || data.name || '').isSeries) {
+                var bs = document.createElement('div');
+                bs.className = 'card__ytAic-badge card__ytAic-badge--series' + (data.isWl ? ' is-shifted' : '');
+                bs.textContent = tr('yt_aic_ep_badge', 'СЕРИАЛ');
+                view.appendChild(bs);
             }
             if (data.isHd) {
                 var bh = document.createElement('div');
@@ -4884,6 +5118,7 @@
         getSettingFilterMode: getSettingFilterMode,
         getSettingMaxQuality: getSettingMaxQuality,
         isLegacySmartTv: isLegacySmartTv,
+        parseSeriesInfo: parseSeriesInfo,
         isValidHttpUrl: isValidHttpUrl,
         isSafeKey: isSafeKey,
         safeJsonParse: safeJsonParse,
