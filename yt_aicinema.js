@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.1.0';
+    var PLUGIN_VERSION = '2.2.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -355,7 +355,7 @@
         '.yt-aic-watch__meta { margin-top: 0.4em; font-size: 1.05em; opacity: 0.82; }',
         '.yt-aic-watch__hint { margin-top: 0.45em; font-size: 1em; opacity: 0.72; }',
         '.yt-aic-yt-overlay { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9999; background: #000; overflow: hidden; }',
-        '.yt-aic-yt-frame { position: absolute; left: 0; top: -300px; -webkit-transform-origin: left top; transform-origin: left top; -webkit-transform: scale(0.5); transform: scale(0.5); pointer-events: none; }',
+        '.yt-aic-yt-frame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; -webkit-transform: translateY(-60px); transform: translateY(-60px); pointer-events: none; }',
         '.yt-aic-yt-frame iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }',
         '.yt-aic-yt-status { position: absolute; top: 50%; left: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); padding: 0.7em 1.3em; border-radius: 0.6em; background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 1.35em; font-weight: 600; z-index: 10002; pointer-events: none; text-align: center; }',
         '.yt-aic-yt-status.is-hidden { display: none; }',
@@ -432,6 +432,12 @@
         yt_aic_set_prebuf_0:             { ru: 'Выкл (0 сек)', uk: 'Вимк (0 сек)', be: 'Выкл (0 сек)', en: 'Off (0s)' },
         yt_aic_set_prebuf_5:             { ru: '5 сек', uk: '5 сек', be: '5 сек', en: '5s' },
         yt_aic_set_prebuf_8:             { ru: '8 сек', uk: '8 сек', be: '8 сек', en: '8s' },
+        yt_aic_set_prebuf_10:            { ru: '10 сек', uk: '10 сек', be: '10 сек', en: '10s' },
+        yt_aic_set_qual_name:            { ru: 'Макс. качество (YouTube)', uk: 'Макс. якість (YouTube)', be: 'Макс. якасць (YouTube)', en: 'Max Quality (YouTube)' },
+        yt_aic_set_qual_descr:           { ru: 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)', uk: 'Обмеження якості в YouTube-оверлеї (підказка ABR для плавного відтворення на слабких ТБ)', be: 'Абмежаванне якасці ў YouTube-оверлеі (падказка ABR для плаўнага прайгравання на слабых ТБ)', en: 'Quality cap hint for YouTube overlay (helps prevent micro-stutters on 1080p/older TVs)' },
+        yt_aic_set_qual_720:             { ru: '720p (лёгкий)', uk: '720p (легкий)', be: '720p (лёгкі)', en: '720p (light)' },
+        yt_aic_set_qual_1080:            { ru: '1080p (рекомендуется)', uk: '1080p (рекомендується)', be: '1080p (рэкамендуецца)', en: '1080p (recommended)' },
+        yt_aic_set_qual_max:             { ru: 'Максимум (авто)', uk: 'Максимум (авто)', be: 'Максімум (аўта)', en: 'Max (auto)' },
         yt_aic_set_sub_name:             { ru: 'Язык субтитров', uk: 'Мова субтитрів', be: 'Мова субтытраў', en: 'Subtitle Language' },
         yt_aic_set_sub_descr:            { ru: 'Авто: язык интерфейса Lampa (для музыкальных клипов субтитры выключены по умолчанию)', uk: 'Авто: мова інтерфейсу Lampa (для музичних кліпів субтитри вимкнені за замовчуванням)', be: 'Аўта: мова інтэрфейсу Lampa (для музычных кліпаў субтытры выключаны па змаўчанні)', en: 'Auto: follows Lampa UI language (off by default on music videos)' },
         yt_aic_set_sub_auto:             { ru: 'Авто (язык Lampa)', uk: 'Авто (мова Lampa)', be: 'Аўта (мова Lampa)', en: 'Auto (Lampa language)' },
@@ -678,6 +684,20 @@
         return /Android/i.test(navigator.userAgent || '');
     }
 
+    function isLegacySmartTv() {
+        var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
+        if (/NetCast|Web0S\/1\.|webOS\/1\.|webOS\.TV-201[34]|Maple|SmartHub|Opera\s*TV|Presto/i.test(ua)) {
+            return true;
+        }
+        if (isTvOrAndroid()) {
+            var hasPromise = (typeof window !== 'undefined' && typeof window.Promise === 'function' && typeof window.Promise.resolve === 'function');
+            var hasRaf = (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function');
+            var hasMse = (typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined');
+            if (!hasPromise || !hasRaf || !hasMse) return true;
+        }
+        return false;
+    }
+
     function storageGet(key, def) {
         try {
             if (window.Lampa && Lampa.Storage && typeof Lampa.Storage.get === 'function') {
@@ -713,15 +733,21 @@
     }
 
     function getSettingFilterMode() {
-        var v = String(storageGet('yt_aicinema_filter_mode', 'strict') || 'strict').toLowerCase();
-        return (v === 'wide') ? 'wide' : 'strict';
+        var v = String(storageGet('yt_aicinema_filter_mode', 'wide') || 'wide').toLowerCase();
+        return (v === 'strict') ? 'strict' : 'wide';
     }
 
     function getSettingPrebuf() {
         var raw = storageGet('yt_aicinema_prebuf', '5');
         var n = parseInt(String(raw == null ? '5' : raw), 10);
-        if (n === 0 || n === 5 || n === 8) return n;
+        if (n === 0 || n === 5 || n === 8 || n === 10) return n;
         return 5;
+    }
+
+    function getSettingMaxQuality() {
+        var v = String(storageGet('yt_aicinema_max_quality', 'hd1080') || 'hd1080').toLowerCase();
+        if (v === 'hd720' || v === 'hd1080' || v === 'highres') return v;
+        return 'hd1080';
     }
 
     function getSettingSubtitleLang() {
@@ -2959,6 +2985,18 @@
         }
     }
 
+    function applyQualityCap(player) {
+        if (!player) return;
+        var q = getSettingMaxQuality();
+        if (q === 'highres') return;
+        try {
+            if (typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange(q, q);
+        } catch (e1) {}
+        try {
+            if (typeof player.setPlaybackQuality === 'function') player.setPlaybackQuality(q);
+        } catch (e2) {}
+    }
+
     function closeCleanYtOverlay(restoreController) {
         var session = active_yt_overlay;
         if (!session) return;
@@ -2966,6 +3004,8 @@
         session.destroyed = true;
         releasePlaybackKeepAlive(session);
 
+        if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
+        if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
         if (session.prebufTimer) { clearInterval(session.prebufTimer); session.prebufTimer = null; }
         if (session.hudTimer) { clearTimeout(session.hudTimer); session.hudTimer = null; }
         if (session.progressTimer) { clearInterval(session.progressTimer); session.progressTimer = null; }
@@ -3069,6 +3109,10 @@
 
     function openCleanYtPlayer(video, list, opts) {
         if (!video || !video.ytId || !YT_ID_RE.test(video.ytId)) return;
+        if (isLegacySmartTv()) {
+            playYoutubeNative(video, list);
+            return;
+        }
         saveRecentCard(video);
 
         var prevCtrl = active_yt_overlay ? active_yt_overlay.prevController : getCurrentControllerName();
@@ -3199,6 +3243,11 @@
             prebufRunning: false,
             prebufDone: false,
             prebufTimer: null,
+            readyFired: false,
+            fallbackStarted: false,
+            readyWatchdog: null,
+            bufferStuckTimer: null,
+            bufferingStartedAt: 0,
             hudTimer: null,
             progressTimer: null,
             resizeHandler: null,
@@ -3215,17 +3264,15 @@
         function applyCrop() {
             var iw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
             var ih = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
-            var w = iw * 2;
-            var h = (ih + 600) * 2;
             frame.style.position = 'absolute';
-            frame.style.top = '-300px';
+            frame.style.top = '0';
             frame.style.left = '0';
-            frame.style.width = w + 'px';
-            frame.style.height = h + 'px';
+            frame.style.width = iw + 'px';
+            frame.style.height = (ih + 120) + 'px';
             frame.style.webkitTransformOrigin = 'left top';
             frame.style.transformOrigin = 'left top';
-            frame.style.webkitTransform = 'scale(0.5)';
-            frame.style.transform = 'scale(0.5)';
+            frame.style.webkitTransform = 'translateY(-60px)';
+            frame.style.transform = 'translateY(-60px)';
             frame.style.pointerEvents = 'none';
             var curMount = document.getElementById(elId);
             if (curMount) {
@@ -3345,47 +3392,43 @@
         }
 
         function startPrebuf() {
-            if (session.destroyed || session.prebufStarted || session.prebufDone || session.prebufSec <= 0) return;
+            if (session.destroyed || session.prebufTimer || session.prebufSec <= 0) return;
             session.prebufStarted = true;
             session.prebufRunning = true;
+            session.bufferingStartedAt = Date.now();
             syncControlsVisibility();
-            try {
-                if (session.player && typeof session.player.pauseVideo === 'function') session.player.pauseVideo();
-            } catch (e) {}
-
-            var startTs = Date.now();
             setStatus(tr('yt_aic_buffering', 'Буферизация...') + ' 0.0 / ' + session.prebufSec + ' ' + tr('yt_aic_sec', 'сек'));
 
             session.prebufTimer = setInterval(function () {
-                if (session.destroyed) {
+                if (session.destroyed || session.state !== 3) {
                     clearInterval(session.prebufTimer);
                     session.prebufTimer = null;
+                    session.prebufRunning = false;
                     return;
                 }
                 var dur = safeCallPlayerNum(session.player, 'getDuration');
                 var cur = safeCallPlayerNum(session.player, 'getCurrentTime');
                 var frac = safeCallPlayerNum(session.player, 'getVideoLoadedFraction');
                 var ahead = Math.max(0, (frac * dur) - cur);
-                var elapsed = Date.now() - startTs;
-                var shown = Math.min(session.prebufSec, ahead);
+                var elapsed = Date.now() - session.bufferingStartedAt;
+                var shown = Math.min(session.prebufSec, Math.max(ahead, elapsed / 1000));
                 setStatus(tr('yt_aic_buffering', 'Буферизация...') + ' ' + shown.toFixed(1) + ' / ' + session.prebufSec + ' ' + tr('yt_aic_sec', 'сек'));
+            }, 400);
+        }
 
-                if (ahead >= session.prebufSec || elapsed >= 6000 || (dur === 0 && elapsed >= 1000)) {
-                    clearInterval(session.prebufTimer);
-                    session.prebufTimer = null;
-                    session.prebufRunning = false;
-                    session.prebufDone = true;
-                    setStatus('');
-                    try {
-                        if (session.player && typeof session.player.playVideo === 'function') session.player.playVideo();
-                    } catch (ep) {}
-                    showHud(true);
-                }
-            }, 250);
+        function stopPrebufStatus() {
+            if (session.prebufTimer) {
+                clearInterval(session.prebufTimer);
+                session.prebufTimer = null;
+            }
+            session.prebufRunning = false;
+            session.prebufDone = true;
+            setStatus('');
         }
 
         function fallbackToNative(reasonText) {
-            if (session.destroyed) return;
+            if (session.destroyed || session.fallbackStarted) return;
+            session.fallbackStarted = true;
             var fv = session.video;
             var fl = session.playlist;
             closeCleanYtOverlay(false);
@@ -3515,9 +3558,17 @@
         updateBadgeText();
         updateControlsState();
 
+        session.readyWatchdog = setTimeout(function () {
+            if (!session.destroyed && !session.readyFired) {
+                fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
+            }
+        }, 6000);
+
         session.progressTimer = setInterval(function () {
-            if (!session.destroyed && session.player) updateHud();
-        }, 500);
+            if (!session.destroyed && session.player && (session.hudVisible || session.state === 3)) {
+                updateHud();
+            }
+        }, 1000);
 
         loadYouTubeIframeApi(function (err) {
             if (session.destroyed) return;
@@ -3539,6 +3590,8 @@
                 disablekb: 1
             };
             if (subCfg.ccLangPref) vars.cc_lang_pref = subCfg.ccLangPref;
+            var maxQ = getSettingMaxQuality();
+            if (maxQ === 'hd720' || maxQ === 'hd1080') vars.vq = maxQ;
 
             try {
                 var proto = window.location && window.location.protocol;
@@ -3556,39 +3609,60 @@
                     playerVars: vars,
                     events: {
                         onReady: function () {
-                            if (session.destroyed) return;
+                            if (session.destroyed || session.fallbackStarted) return;
+                            session.readyFired = true;
+                            if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
                             applyCrop();
+                            applyQualityCap(session.player);
                             applyCaptions(session.player, session.ccLang, !!session.ccEnabled, session);
                             updateHud();
                             showHud(true);
                             if (session.prebufSec === 0) setStatus('');
                             try { session.player.playVideo(); } catch (ep) {}
                         },
+                        onAutoplayBlocked: function () {
+                            if (session.destroyed || session.fallbackStarted) return;
+                            try {
+                                if (session.player && typeof session.player.mute === 'function') session.player.mute();
+                                if (session.player && typeof session.player.playVideo === 'function') session.player.playVideo();
+                            } catch (ea) {}
+                            showHud(true);
+                        },
                         onApiChange: function () {
-                            if (session.destroyed) return;
+                            if (session.destroyed || session.fallbackStarted) return;
+                            applyQualityCap(session.player);
                             applyCaptions(session.player, session.ccLang, !!session.ccEnabled, session);
                             updateHud();
                         },
                         onStateChange: function (ev) {
-                            if (session.destroyed) return;
+                            if (session.destroyed || session.fallbackStarted) return;
                             var st = (ev && typeof ev.data === 'number') ? ev.data : -1;
                             session.state = st;
                             if (st === 1) {
+                                if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
+                                stopPrebufStatus();
                                 acquirePlaybackKeepAlive(session);
-                                if (session.prebufSec > 0 && !session.prebufStarted && !session.prebufDone) {
-                                    startPrebuf();
-                                    return;
-                                }
-                                if (!session.prebufRunning) {
-                                    setStatus('');
-                                    scheduleHudHide();
-                                }
+                                applyQualityCap(session.player);
+                                scheduleHudHide();
                             } else if (st === 3) {
                                 acquirePlaybackKeepAlive(session);
+                                applyQualityCap(session.player);
+                                if (session.prebufSec > 0) startPrebuf();
+                                if (!session.bufferStuckTimer) {
+                                    session.bufferStuckTimer = setTimeout(function () {
+                                        if (!session.destroyed && !session.fallbackStarted && session.state === 3) {
+                                            fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
+                                        }
+                                    }, 12000);
+                                }
                             } else if (st === 2) {
+                                if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
+                                stopPrebufStatus();
                                 releaseWakeLockOnly(session);
-                                if (!session.prebufRunning) showHud(false);
+                                showHud(false);
                             } else if (st === 0) {
+                                if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
+                                stopPrebufStatus();
                                 releaseWakeLockOnly(session);
                                 if (session.index >= 0 && session.index + 1 < session.playlist.length) {
                                     openCleanYtPlayer(session.playlist[session.index + 1], session.playlist, opts);
@@ -3844,7 +3918,7 @@
             }
             play_lock_until = 0;
             if (tryAndroidOpenYoutube(video.ytId)) return;
-            openCleanYtPlayer(video, list, { lang: uiLang });
+            openCleanYtPlayer(video, list, { lang: uiLang, fromDirect: true });
         });
     }
 
@@ -4667,7 +4741,7 @@
                     strict: tr('yt_aic_set_filter_strict', 'Строгий'),
                     wide: tr('yt_aic_set_filter_wide', 'Широкий')
                 },
-                default: 'strict'
+                default: 'wide'
             },
             field: {
                 name: tr('yt_aic_set_filter_name', 'Режим отбора'),
@@ -4682,13 +4756,31 @@
                 values: {
                     '0': tr('yt_aic_set_prebuf_0', 'Выкл (0 сек)'),
                     '5': tr('yt_aic_set_prebuf_5', '5 сек'),
-                    '8': tr('yt_aic_set_prebuf_8', '8 сек')
+                    '8': tr('yt_aic_set_prebuf_8', '8 сек'),
+                    '10': tr('yt_aic_set_prebuf_10', '10 сек')
                 },
                 default: '5'
             },
             field: {
                 name: tr('yt_aic_set_prebuf_name', 'Предбуферизация старта'),
                 description: tr('yt_aic_set_prebuf_descr', 'Сколько секунд буфера накопить перед стартом воспроизведения во встроенном оверлее YouTube')
+            }
+        });
+        Lampa.SettingsApi.addParam({
+            component: 'yt_aicinema',
+            param: {
+                name: 'yt_aicinema_max_quality',
+                type: 'select',
+                values: {
+                    hd720: tr('yt_aic_set_qual_720', '720p (лёгкий)'),
+                    hd1080: tr('yt_aic_set_qual_1080', '1080p (рекомендуется)'),
+                    highres: tr('yt_aic_set_qual_max', 'Максимум (авто)')
+                },
+                default: 'hd1080'
+            },
+            field: {
+                name: tr('yt_aic_set_qual_name', 'Макс. качество (YouTube)'),
+                description: tr('yt_aic_set_qual_descr', 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)')
             }
         });
         Lampa.SettingsApi.addParam({
@@ -4790,6 +4882,8 @@
         getSettingPrebuf: getSettingPrebuf,
         getSettingSubtitleLang: getSettingSubtitleLang,
         getSettingFilterMode: getSettingFilterMode,
+        getSettingMaxQuality: getSettingMaxQuality,
+        isLegacySmartTv: isLegacySmartTv,
         isValidHttpUrl: isValidHttpUrl,
         isSafeKey: isSafeKey,
         safeJsonParse: safeJsonParse,
