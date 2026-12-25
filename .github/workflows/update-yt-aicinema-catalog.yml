@@ -29,7 +29,7 @@ jobs:
       - name: Build yt_aicinema_catalog.json
         run: python scripts/build_yt_aicinema_catalog.py
 
-      - name: Validate generated catalog JSON
+      - name: Validate generated catalog & state JSON
         run: |
           python -c "
           import json, re, sys
@@ -45,17 +45,20 @@ jobs:
                   assert id_re.match(str(it.get('id', ''))), f'bad id in {sid}'
                   total += 1
           assert total >= 50, f'too few items: {total}'
-          print(f'Catalog validated: {total} entries, {len(data[\"channels\"])} channels')
+          st = json.load(open('yt_aicinema_state.json', encoding='utf-8'))
+          assert st.get('version') == 1, 'bad state version'
+          assert isinstance(st.get('embed_ok'), dict) and isinstance(st.get('blocked'), dict) and isinstance(st.get('ch_rejected'), dict), 'bad state schema'
+          print(f'Catalog validated: {total} entries, {len(data[\"channels\"])} channels, state ok={len(st[\"embed_ok\"])} blocked={len(st[\"blocked\"])} ch_rej={len(st[\"ch_rejected\"])}')
           "
 
       - name: Commit and push updated catalog
         run: |
-          if git diff --quiet yt_aicinema_catalog.json; then
-            echo "No catalog changes."
+          if git diff --quiet yt_aicinema_catalog.json yt_aicinema_state.json; then
+            echo "No catalog/state changes."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add yt_aicinema_catalog.json
-          git commit -m "chore: update yt_aicinema_catalog.json"
+          git add yt_aicinema_catalog.json yt_aicinema_state.json
+          git commit -m "chore: update yt_aicinema_catalog.json and state"
           git push
