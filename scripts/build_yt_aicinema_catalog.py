@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Offline catalog builder for yt_aicinema2.js (Python stdlib only).
+"""Offline catalog builder for yt_aicinema.js (Python stdlib only).
 
 Fetches curated AI cinema videos from:
 1. Public YouTube Atom RSS feeds for verified AI studio channels (0 API key).
 2. Public Invidious search API across all 25 shelves (with live instance discovery).
 
 Applies strict Precision-First filtering, >= 85% channel purity gate for
-auto-discovered channels, full HTML/control-char sanitization, deduplication,
+auto-discovered channels, YouTube oEmbed embeddability verification (filtering
+Error 151 / 101 / 150), soft anti-abuse rolling resets persisted in
+yt_aicinema_state.json, full HTML/control-char sanitization, deduplication,
 and atomic write (never overwrites an existing catalog with an empty result).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import html as html_lib
 import ipaddress
 import json
@@ -33,6 +36,7 @@ socket.setdefaulttimeout(15)
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 OUT_PATH = os.path.join(REPO_ROOT, "yt_aicinema_catalog.json")
+STATE_PATH = os.path.join(REPO_ROOT, "yt_aicinema_state.json")
 MIN_TOTAL_VIDEOS = 50
 MAX_PER_SHELF = 40
 MAX_DESC_LEN = 180
@@ -40,6 +44,28 @@ MAX_TITLE_LEN = 140
 MAX_CHANNEL_LEN = 64
 MAX_CHANNELS = 120
 PURITY_THRESHOLD = 0.85
+
+# Embeddability verification & soft rolling reset budgets (anti-abuse paced)
+OEMBED_NEW_BUDGET = 120
+BLOCKED_RECHECK_BUDGET = 20
+CH_REJECTED_RECHECK_BUDGET = 5
+OEMBED_DELAY_SEC = 0.15
+OEMBED_429_MAX_CONSEC = 3
+OEMBED_429_BACKOFF_SEC = 2.5
+
+EMBED_OK_BASE_DAYS = 30
+BLOCKED_BASE_DAYS = 14
+BLOCKED_CAP_DAYS = 60
+CH_REJECTED_BASE_DAYS = 21
+CH_REJECTED_CAP_DAYS = 90
+MAX_STRIKES = 5
+
+STATE_EMBED_OK_TTL_DAYS = 120
+STATE_BLOCKED_TTL_DAYS = 180
+STATE_CH_REJECTED_TTL_DAYS = 180
+MAX_STATE_EMBED_OK = 4000
+MAX_STATE_BLOCKED = 2000
+MAX_STATE_CH_REJECTED = 500
 
 YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 UC_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
@@ -414,7 +440,214 @@ def evaluate_channel_purity(items: list[dict[str, Any]]) -> bool:
     return (ai_hits / len(regular)) >= PURITY_THRESHOLD
 
 
-def build_catalog() -> dict[str, Any]:
+def _hash_u32(key: str) -> int:
+    return int(hashlib.sha256(key.encode("utf-8")).hexdigest()[:8], 16)
+
+
+def compute_recheck_at(key: str, now_ts: int, base_days: int, strikes: int, cap_days: int) -> int:
+    s = max(1, min(int(strikes), MAX_STRIKES))
+    wait_days = min(cap_days, base_days * s)
+    base_sec = wait_days * 86400
+    spread_sec = max(86400, min(base_sec // 2, 14 * 86400))
+    return now_ts + base_sec + (_hash_u32(key) % spread_sec)
+
+
+def embed_ok_is_fresh(vid: str, entry: dict[str, Any], now_ts: int) -> bool:
+    ts = int(entry.get("ts") or 0)
+    if ts <= 0:
+        return False
+    ttl_sec = EMBED_OK_BASE_DAYS * 86400 + (_hash_u32("ok:" + vid) % (7 * 86400))
+    return (now_ts - ts) < ttl_sec
+
+
+def load_state(now_ts: int) -> dict[str, Any]:
+    state: dict[str, Any] = {
+        "version": 1,
+        "updated_at": "",
+        "embed_ok": {},
+        "blocked": {},
+        "ch_rejected": {},
+    }
+    if not os.path.isfile(STATE_PATH):
+        return state
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+        if not isinstance(raw, dict) or raw.get("version") != 1:
+            return state
+    except Exception as exc:
+        print(f"[warn] failed to load state {STATE_PATH}: {exc}", file=sys.stderr)
+        return state
+
+    ok_cutoff = now_ts - STATE_EMBED_OK_TTL_DAYS * 86400
+    raw_ok = raw.get("embed_ok")
+    if isinstance(raw_ok, dict):
+        for vid, info in raw_ok.items():
+            if not isinstance(vid, str) or not YT_ID_RE.match(vid) or not isinstance(info, dict):
+                continue
+            ts = int(info.get("ts") or 0)
+            if ts >= ok_cutoff:
+                state["embed_ok"][vid] = {"ts": ts}
+
+    blk_cutoff = now_ts - STATE_BLOCKED_TTL_DAYS * 86400
+    raw_blk = raw.get("blocked")
+    if isinstance(raw_blk, dict):
+        for vid, info in raw_blk.items():
+            if not isinstance(vid, str) or not YT_ID_RE.match(vid) or not isinstance(info, dict):
+                continue
+            ts = int(info.get("ts") or 0)
+            if ts < blk_cutoff:
+                continue
+            strikes = max(1, min(int(info.get("strikes") or 1), MAX_STRIKES))
+            recheck_at = int(info.get("recheck_at") or compute_recheck_at(vid, ts, BLOCKED_BASE_DAYS, strikes, BLOCKED_CAP_DAYS))
+            reason = clean_text(info.get("reason") or "embed_blocked", 32) or "embed_blocked"
+            state["blocked"][vid] = {
+                "reason": reason,
+                "strikes": strikes,
+                "ts": ts,
+                "recheck_at": recheck_at,
+            }
+            state["embed_ok"].pop(vid, None)
+
+    ch_cutoff = now_ts - STATE_CH_REJECTED_TTL_DAYS * 86400
+    raw_ch = raw.get("ch_rejected")
+    if isinstance(raw_ch, dict):
+        for cid, info in raw_ch.items():
+            if not isinstance(cid, str) or not UC_ID_RE.match(cid) or not isinstance(info, dict):
+                continue
+            ts = int(info.get("ts") or 0)
+            if ts < ch_cutoff:
+                continue
+            strikes = max(1, min(int(info.get("strikes") or 1), MAX_STRIKES))
+            recheck_at = int(info.get("recheck_at") or compute_recheck_at(cid, ts, CH_REJECTED_BASE_DAYS, strikes, CH_REJECTED_CAP_DAYS))
+            reason = clean_text(info.get("reason") or "purity_failed", 32) or "purity_failed"
+            state["ch_rejected"][cid] = {
+                "reason": reason,
+                "strikes": strikes,
+                "ts": ts,
+                "recheck_at": recheck_at,
+            }
+
+    return state
+
+
+def save_state(state: dict[str, Any], now_ts: int) -> None:
+    def _cap_dict(d: dict[str, dict[str, Any]], limit: int) -> dict[str, dict[str, Any]]:
+        if len(d) <= limit:
+            return d
+        ordered = sorted(d.items(), key=lambda kv: int(kv[1].get("ts") or 0), reverse=True)[:limit]
+        return dict(ordered)
+
+    out = {
+        "version": 1,
+        "updated_at": dt.datetime.fromtimestamp(now_ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "embed_ok": _cap_dict(state["embed_ok"], MAX_STATE_EMBED_OK),
+        "blocked": _cap_dict(state["blocked"], MAX_STATE_BLOCKED),
+        "ch_rejected": _cap_dict(state["ch_rejected"], MAX_STATE_CH_REJECTED),
+    }
+    tmp_path = STATE_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    os.replace(tmp_path, STATE_PATH)
+
+
+def check_video_embeddable(vid: str, timeout: int = 8) -> tuple[str, str]:
+    """Verify embeddability via YouTube oEmbed (no API key).
+
+    Returns (status, reason):
+      ("ok", "oembed_200")
+      ("blocked", "oembed_401" | "oembed_403")
+      ("gone", "oembed_404")
+      ("rate_limited", "oembed_429")
+      ("unknown", "<err>")
+    """
+    if not YT_ID_RE.match(vid):
+        return ("unknown", "invalid_id")
+    watch_url = f"https://www.youtube.com/watch?v={vid}"
+    url = "https://www.youtube.com/oembed?url=" + urllib.parse.quote(watch_url, safe="") + "&format=json"
+    origin = is_safe_https_origin(url)
+    if not origin:
+        return ("unknown", "unsafe_origin")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    try:
+        with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+            body = resp.read(65536).decode("utf-8", "ignore")
+            data = json.loads(body)
+            if isinstance(data, dict) and (data.get("html") or data.get("title")):
+                return ("ok", "oembed_200")
+            return ("unknown", "bad_json")
+    except urllib.error.HTTPError as err:
+        if err.code in (401, 403):
+            return ("blocked", f"oembed_{err.code}")
+        if err.code == 404:
+            return ("gone", "oembed_404")
+        if err.code == 429:
+            return ("rate_limited", "oembed_429")
+        return ("unknown", f"http_{err.code}")
+    except Exception:
+        return ("unknown", "net_err")
+
+
+def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
+    now_ts = int(time.time())
+    state = load_state(now_ts)
+    embed_ok = state["embed_ok"]
+    blocked = state["blocked"]
+    ch_rejected = state["ch_rejected"]
+
+    consec_429 = 0
+    circuit_open = False
+    oembed_new_used = 0
+    blocked_rechecked = 0
+    blocked_recovered = 0
+    embed_blocked_filtered = 0
+    ch_rechecked = 0
+    ch_recovered = 0
+
+    def _run_oembed(vid: str) -> tuple[str, str]:
+        nonlocal consec_429, circuit_open
+        if circuit_open:
+            return ("rate_limited", "circuit_open")
+        status, reason = check_video_embeddable(vid)
+        if status == "rate_limited":
+            consec_429 += 1
+            if consec_429 >= OEMBED_429_MAX_CONSEC:
+                circuit_open = True
+                print("[warn] oEmbed 429 circuit breaker tripped; skipping remaining oEmbed checks", file=sys.stderr)
+            else:
+                time.sleep(OEMBED_429_BACKOFF_SEC)
+        else:
+            consec_429 = 0
+            time.sleep(OEMBED_DELAY_SEC)
+        return (status, reason)
+
+    # 1. Soft rolling recheck of due blocked videos (paced, max BLOCKED_RECHECK_BUDGET)
+    due_blocked = sorted(
+        [(vid, info) for vid, info in blocked.items() if int(info.get("recheck_at") or 0) <= now_ts],
+        key=lambda kv: int(kv[1].get("recheck_at") or 0),
+    )[:BLOCKED_RECHECK_BUDGET]
+
+    for vid, info in due_blocked:
+        if circuit_open:
+            break
+        status, reason = _run_oembed(vid)
+        if status == "rate_limited" or status == "unknown":
+            continue
+        blocked_rechecked += 1
+        if status == "ok":
+            blocked.pop(vid, None)
+            embed_ok[vid] = {"ts": now_ts}
+            blocked_recovered += 1
+        else:
+            strikes = min(MAX_STRIKES, int(info.get("strikes") or 1) + 1)
+            blocked[vid] = {
+                "reason": reason,
+                "strikes": strikes,
+                "ts": now_ts,
+                "recheck_at": compute_recheck_at(vid, now_ts, BLOCKED_BASE_DAYS, strikes, BLOCKED_CAP_DAYS),
+            }
+            embed_ok.pop(vid, None)
+
     instances = get_invidious_instances()
     print(f"[info] Invidious instances: {instances}", file=sys.stderr)
 
@@ -442,6 +675,9 @@ def build_catalog() -> dict[str, Any]:
                 vid = item["id"]
                 if vid in seen_in_shelf:
                     continue
+                if vid in blocked:
+                    embed_blocked_filtered += 1
+                    continue
                 if is_short_video(item["t"], item["d"], item["l"]):
                     continue
                 if min_sec > 0 and item["l"] > 0 and item["l"] < min_sec:
@@ -458,7 +694,6 @@ def build_catalog() -> dict[str, Any]:
                     continue
 
                 seen_in_shelf.add(vid)
-                total_unique_ids.add(vid)
                 kept.append(item)
 
                 cid = item["cid"]
@@ -473,16 +708,46 @@ def build_catalog() -> dict[str, Any]:
 
         kept.sort(key=lambda x: (x["hd"], x["v"]), reverse=True)
         shelves_out[sid] = kept[:MAX_PER_SHELF]
-        print(f"[info] shelf {sid}: {len(shelves_out[sid])} videos", file=sys.stderr)
+        print(f"[info] shelf {sid}: {len(shelves_out[sid])} candidates", file=sys.stderr)
 
-    # Validate candidate channels via YouTube Atom RSS purity gate (>= 85% AI + 0 slop)
+    # 2. Validate candidate channels via YouTube Atom RSS purity gate (>= 85% AI + 0 slop)
+    #    with soft rolling recheck for previously rejected channels
     verified_channels: dict[str, str] = {}
     for cid, name in SEED_CHANNELS:
         if UC_ID_RE.match(cid):
             verified_channels[cid] = clean_text(name, MAX_CHANNEL_LEN)
+            ch_rejected.pop(cid, None)
+
+    # Due rejected channels to softly recheck (up to CH_REJECTED_RECHECK_BUDGET)
+    due_ch_rejected = sorted(
+        [(cid, info) for cid, info in ch_rejected.items() if int(info.get("recheck_at") or 0) <= now_ts and cid not in verified_channels],
+        key=lambda kv: int(kv[1].get("recheck_at") or 0),
+    )[:CH_REJECTED_RECHECK_BUDGET]
+
+    for cid, info in due_ch_rejected:
+        if len(verified_channels) >= MAX_CHANNELS:
+            break
+        rss_items = fetch_rss_channel(cid)
+        time.sleep(0.2)
+        if not rss_items:
+            continue
+        ch_rechecked += 1
+        if evaluate_channel_purity(rss_items):
+            ch_name = clean_text(rss_items[0].get("c") or channel_stats.get(cid, {}).get("name") or cid, MAX_CHANNEL_LEN)
+            verified_channels[cid] = ch_name
+            ch_rejected.pop(cid, None)
+            ch_recovered += 1
+        else:
+            strikes = min(MAX_STRIKES, int(info.get("strikes") or 1) + 1)
+            ch_rejected[cid] = {
+                "reason": "purity_failed",
+                "strikes": strikes,
+                "ts": now_ts,
+                "recheck_at": compute_recheck_at(cid, now_ts, CH_REJECTED_BASE_DAYS, strikes, CH_REJECTED_CAP_DAYS),
+            }
 
     candidates = sorted(
-        [(cid, info) for cid, info in channel_stats.items() if cid not in verified_channels],
+        [(cid, info) for cid, info in channel_stats.items() if cid not in verified_channels and cid not in ch_rejected],
         key=lambda kv: -kv[1]["hits"],
     )[:30]
 
@@ -491,45 +756,105 @@ def build_catalog() -> dict[str, Any]:
             break
         rss_items = fetch_rss_channel(cid)
         time.sleep(0.2)
-        if rss_items and evaluate_channel_purity(rss_items):
+        if not rss_items:
+            continue
+        if evaluate_channel_purity(rss_items):
             verified_channels[cid] = clean_text(info["name"], MAX_CHANNEL_LEN)
-            # Mark matching videos already in shelves as trusted (wl=1)
             for s_list in shelves_out.values():
                 for it in s_list:
                     if it.get("cid") == cid:
                         it["wl"] = 1
-            # Backfill fresh releases from RSS into "new" shelf
             new_list = shelves_out.setdefault("new", [])
             new_ids = {x["id"] for x in new_list}
             for ri in rss_items[:3]:
-                if ri["id"] in new_ids:
+                if ri["id"] in new_ids or ri["id"] in blocked:
                     continue
                 if is_short_video(ri["t"], ri["d"], ri["l"]) or is_slop(ri["t"], ri["d"], ri["c"]):
                     continue
                 new_ids.add(ri["id"])
-                total_unique_ids.add(ri["id"])
                 new_list.append(ri)
             if len(new_list) > MAX_PER_SHELF:
                 shelves_out["new"] = new_list[:MAX_PER_SHELF]
+        else:
+            ch_rejected[cid] = {
+                "reason": "purity_failed",
+                "strikes": 1,
+                "ts": now_ts,
+                "recheck_at": compute_recheck_at(cid, now_ts, CH_REJECTED_BASE_DAYS, 1, CH_REJECTED_CAP_DAYS),
+            }
+
+    # 3. Verify embeddability of unique candidate videos (paced budget, fail-open if budget exhausted)
+    all_vids_ordered: list[str] = []
+    seen_all: set[str] = set()
+    for s_list in shelves_out.values():
+        for it in s_list:
+            vid = it["id"]
+            if vid not in seen_all:
+                seen_all.add(vid)
+                all_vids_ordered.append(vid)
+
+    for vid in all_vids_ordered:
+        if vid in blocked:
+            continue
+        ok_entry = embed_ok.get(vid)
+        if ok_entry and embed_ok_is_fresh(vid, ok_entry, now_ts):
+            continue
+        if circuit_open or oembed_new_used >= OEMBED_NEW_BUDGET:
+            break
+        status, reason = _run_oembed(vid)
+        oembed_new_used += 1
+        if status == "ok":
+            embed_ok[vid] = {"ts": now_ts}
+        elif status in ("blocked", "gone"):
+            embed_ok.pop(vid, None)
+            blocked[vid] = {
+                "reason": reason,
+                "strikes": 1,
+                "ts": now_ts,
+                "recheck_at": compute_recheck_at(vid, now_ts, BLOCKED_BASE_DAYS, 1, BLOCKED_CAP_DAYS),
+            }
+            embed_blocked_filtered += 1
+
+    # Remove any blocked videos across all shelves and recompute total unique count
+    for sid, s_list in shelves_out.items():
+        filtered = [it for it in s_list if it["id"] not in blocked]
+        shelves_out[sid] = filtered
+        for it in filtered:
+            total_unique_ids.add(it["id"])
 
     catalog = {
         "version": 1,
-        "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": dt.datetime.fromtimestamp(now_ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "channels": [{"id": cid, "name": name} for cid, name in sorted(verified_channels.items(), key=lambda kv: kv[1].lower())],
         "playlists": [],
         "shelves": shelves_out,
         "stats": {
             "total_unique": len(total_unique_ids),
             "verified_channels": len(verified_channels),
+            "embed_checked": oembed_new_used,
+            "embed_ok_cached": len(embed_ok),
+            "embed_blocked_total": len(blocked),
+            "embed_blocked_filtered": embed_blocked_filtered,
+            "blocked_rechecked": blocked_rechecked,
+            "blocked_recovered": blocked_recovered,
+            "ch_rejected_total": len(ch_rejected),
+            "ch_rechecked": ch_rechecked,
+            "ch_recovered": ch_recovered,
         },
     }
-    return catalog
+    return catalog, state, now_ts
 
 
 def main() -> int:
-    catalog = build_catalog()
+    catalog, state, now_ts = build_catalog()
     total_unique = catalog["stats"]["total_unique"]
-    print(f"[info] total unique videos: {total_unique}, verified channels: {catalog['stats']['verified_channels']}", file=sys.stderr)
+    print(
+        f"[info] total unique videos: {total_unique}, verified channels: {catalog['stats']['verified_channels']}, "
+        f"oEmbed checked: {catalog['stats']['embed_checked']}, blocked filtered: {catalog['stats']['embed_blocked_filtered']}, "
+        f"blocked rechecked/recovered: {catalog['stats']['blocked_rechecked']}/{catalog['stats']['blocked_recovered']}, "
+        f"ch rechecked/recovered: {catalog['stats']['ch_rechecked']}/{catalog['stats']['ch_recovered']}",
+        file=sys.stderr,
+    )
     if total_unique < MIN_TOTAL_VIDEOS:
         print(f"[error] refusing to overwrite catalog: only {total_unique} videos (< {MIN_TOTAL_VIDEOS})", file=sys.stderr)
         return 1
@@ -538,7 +863,8 @@ def main() -> int:
     with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(catalog, fh, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp_path, OUT_PATH)
-    print(f"[ok] wrote {OUT_PATH} ({os.path.getsize(OUT_PATH)} bytes)")
+    save_state(state, now_ts)
+    print(f"[ok] wrote {OUT_PATH} ({os.path.getsize(OUT_PATH)} bytes) and {STATE_PATH} ({os.path.getsize(STATE_PATH)} bytes)")
     return 0
 
 
