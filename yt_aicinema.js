@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.3.0';
+    var PLUGIN_VERSION = '2.4.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -429,12 +429,6 @@
         yt_aic_set_filter_descr:         { ru: 'Строгий: приоритет проверенным студиям и высокому качеству. Широкий: больше результатов', uk: 'Суворий: пріоритет перевіреним студіям і високій якості. Широкий: більше результатів', be: 'Строгі: прыярытэт правераным студыям і высокай якасці. Шырокі: больш вынікаў', en: 'Strict: prioritize trusted studios and high quality. Wide: show more results' },
         yt_aic_set_filter_strict:        { ru: 'Строгий', uk: 'Суворий', be: 'Строгі', en: 'Strict' },
         yt_aic_set_filter_wide:          { ru: 'Широкий', uk: 'Широкий', be: 'Шырокі', en: 'Wide' },
-        yt_aic_set_prebuf_name:          { ru: 'Предбуферизация старта', uk: 'Передбуферизація старту', be: 'Перадбуферызацыя старту', en: 'Start Pre-buffer' },
-        yt_aic_set_prebuf_descr:         { ru: 'Сколько секунд буфера накопить перед стартом воспроизведения во встроенном оверлее YouTube', uk: 'Скільки секунд буфера накопичити перед стартом відтворення у вбудованому оверлеї YouTube', be: 'Колькі секунд буфера назапасіць перад стартам прайгравання ва ўбудаваным оверлеі YouTube', en: 'Seconds to buffer ahead before playback starts in clean YouTube overlay' },
-        yt_aic_set_prebuf_0:             { ru: 'Выкл (0 сек)', uk: 'Вимк (0 сек)', be: 'Выкл (0 сек)', en: 'Off (0s)' },
-        yt_aic_set_prebuf_5:             { ru: '5 сек', uk: '5 сек', be: '5 сек', en: '5s' },
-        yt_aic_set_prebuf_8:             { ru: '8 сек', uk: '8 сек', be: '8 сек', en: '8s' },
-        yt_aic_set_prebuf_10:            { ru: '10 сек', uk: '10 сек', be: '10 сек', en: '10s' },
         yt_aic_set_qual_name:            { ru: 'Макс. качество (YouTube)', uk: 'Макс. якість (YouTube)', be: 'Макс. якасць (YouTube)', en: 'Max Quality (YouTube)' },
         yt_aic_set_qual_descr:           { ru: 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)', uk: 'Обмеження якості в YouTube-оверлеї (підказка ABR для плавного відтворення на слабких ТБ)', be: 'Абмежаванне якасці ў YouTube-оверлеі (падказка ABR для плаўнага прайгравання на слабых ТБ)', en: 'Quality cap hint for YouTube overlay (helps prevent micro-stutters on 1080p/older TVs)' },
         yt_aic_set_qual_720:             { ru: '720p (лёгкий)', uk: '720p (легкий)', be: '720p (лёгкі)', en: '720p (light)' },
@@ -743,13 +737,6 @@
     function getSettingFilterMode() {
         var v = String(storageGet('yt_aicinema_filter_mode', 'wide') || 'wide').toLowerCase();
         return (v === 'strict') ? 'strict' : 'wide';
-    }
-
-    function getSettingPrebuf() {
-        var raw = storageGet('yt_aicinema_prebuf', '5');
-        var n = parseInt(String(raw == null ? '5' : raw), 10);
-        if (n === 0 || n === 5 || n === 8 || n === 10) return n;
-        return 5;
     }
 
     function getSettingMaxQuality() {
@@ -3014,7 +3001,6 @@
 
         if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
         if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
-        if (session.prebufTimer) { clearInterval(session.prebufTimer); session.prebufTimer = null; }
         if (session.hudTimer) { clearTimeout(session.hudTimer); session.hudTimer = null; }
         if (session.progressTimer) { clearInterval(session.progressTimer); session.progressTimer = null; }
         if (session.resizeHandler) {
@@ -3129,7 +3115,6 @@
         var plInfo = normalizeCleanPlaylist(video, (opts && opts.isSeries && list) ? list : [video]);
         var uiLang = (opts && opts.lang) ? String(opts.lang) : getLampaLang();
         var subCfg = resolveSubtitleConfig(video, uiLang);
-        var prebufSec = getSettingPrebuf();
         var seq = ++yt_overlay_seq;
         var elId = 'yt-aic-yt-player-' + seq;
         var title = stripTags(video.title || video.name || MENU_TITLE) || MENU_TITLE;
@@ -3246,16 +3231,10 @@
             ccVerifiedLang: '',
             hudVisible: true,
             state: -1,
-            prebufSec: prebufSec,
-            prebufStarted: false,
-            prebufRunning: false,
-            prebufDone: false,
-            prebufTimer: null,
             readyFired: false,
             fallbackStarted: false,
             readyWatchdog: null,
             bufferStuckTimer: null,
-            bufferingStartedAt: 0,
             hudTimer: null,
             progressTimer: null,
             resizeHandler: null,
@@ -3311,7 +3290,7 @@
 
         function updateBadgeText() {
             var parts = [];
-            if (session.state === 2 && !session.prebufRunning) parts.push(tr('yt_aic_paused', 'Пауза'));
+            if (session.state === 2) parts.push(tr('yt_aic_paused', 'Пауза'));
             if (!session.ccEnabled) {
                 parts.push(tr('yt_aic_cc_off', 'CC: выкл'));
             } else if (session.ccAvailable === true && session.ccVerifiedLang) {
@@ -3326,9 +3305,9 @@
         }
 
         function syncControlsVisibility() {
-            var pausedVisible = (session.state === 2 && !session.prebufRunning);
+            var pausedVisible = (session.state === 2);
             var showChrome = session.hudVisible || pausedVisible;
-            var showCenter = showChrome && !session.prebufRunning;
+            var showCenter = showChrome && session.state !== 3;
             hudEl.className = showChrome ? 'yt-aic-yt-hud' : 'yt-aic-yt-hud is-hidden';
             closeBtn.className = showChrome ? 'yt-aic-yt-close' : 'yt-aic-yt-close is-hidden';
             centerBtn.className = showCenter ? 'yt-aic-yt-center-btn' : 'yt-aic-yt-center-btn is-hidden';
@@ -3376,10 +3355,10 @@
 
         function scheduleHudHide() {
             clearHudTimer();
-            if (session.state !== 1 || session.prebufRunning) return;
+            if (session.state !== 1) return;
             session.hudTimer = setTimeout(function () {
                 if (session.destroyed) return;
-                if (session.state === 1 && !session.prebufRunning) {
+                if (session.state === 1) {
                     session.hudVisible = false;
                     syncControlsVisibility();
                 }
@@ -3399,41 +3378,6 @@
             syncControlsVisibility();
         }
 
-        function startPrebuf() {
-            if (session.destroyed || session.prebufTimer || session.prebufSec <= 0) return;
-            session.prebufStarted = true;
-            session.prebufRunning = true;
-            session.bufferingStartedAt = Date.now();
-            syncControlsVisibility();
-            setStatus(tr('yt_aic_buffering', 'Буферизация...') + ' 0.0 / ' + session.prebufSec + ' ' + tr('yt_aic_sec', 'сек'));
-
-            session.prebufTimer = setInterval(function () {
-                if (session.destroyed || session.state !== 3) {
-                    clearInterval(session.prebufTimer);
-                    session.prebufTimer = null;
-                    session.prebufRunning = false;
-                    return;
-                }
-                var dur = safeCallPlayerNum(session.player, 'getDuration');
-                var cur = safeCallPlayerNum(session.player, 'getCurrentTime');
-                var frac = safeCallPlayerNum(session.player, 'getVideoLoadedFraction');
-                var ahead = Math.max(0, (frac * dur) - cur);
-                var elapsed = Date.now() - session.bufferingStartedAt;
-                var shown = Math.min(session.prebufSec, Math.max(ahead, elapsed / 1000));
-                setStatus(tr('yt_aic_buffering', 'Буферизация...') + ' ' + shown.toFixed(1) + ' / ' + session.prebufSec + ' ' + tr('yt_aic_sec', 'сек'));
-            }, 400);
-        }
-
-        function stopPrebufStatus() {
-            if (session.prebufTimer) {
-                clearInterval(session.prebufTimer);
-                session.prebufTimer = null;
-            }
-            session.prebufRunning = false;
-            session.prebufDone = true;
-            setStatus('');
-        }
-
         function fallbackToNative(reasonText) {
             if (session.destroyed || session.fallbackStarted) return;
             session.fallbackStarted = true;
@@ -3448,7 +3392,7 @@
         }
 
         function togglePlayPause() {
-            if (!session.player || session.destroyed || session.prebufRunning) return;
+            if (!session.player || session.destroyed) return;
             if (session.state === 1) {
                 try { session.player.pauseVideo(); } catch (e) {}
                 showHud(false);
@@ -3491,13 +3435,13 @@
                     back: function () { closeCleanYtOverlay(true); },
                     stop: function () { closeCleanYtOverlay(true); },
                     play: function () {
-                        if (session.player && !session.prebufRunning) {
+                        if (session.player) {
                             try { session.player.playVideo(); } catch (e) {}
                             showHud(true);
                         }
                     },
                     pause: function () {
-                        if (session.player && !session.prebufRunning) {
+                        if (session.player) {
                             try { session.player.pauseVideo(); } catch (e) {}
                             showHud(false);
                         }
@@ -3623,7 +3567,7 @@
                             applyCaptions(session.player, session.ccLang, !!session.ccEnabled, session);
                             updateHud();
                             showHud(true);
-                            if (session.prebufSec === 0) setStatus('');
+                            setStatus('');
                             try { session.player.playVideo(); } catch (ep) {}
                         },
                         onAutoplayBlocked: function () {
@@ -3646,14 +3590,14 @@
                             session.state = st;
                             if (st === 1) {
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
-                                stopPrebufStatus();
+                                setStatus('');
                                 acquirePlaybackKeepAlive(session);
                                 applyQualityCap(session.player);
                                 scheduleHudHide();
                             } else if (st === 3) {
                                 acquirePlaybackKeepAlive(session);
                                 applyQualityCap(session.player);
-                                if (session.prebufSec > 0) startPrebuf();
+                                setStatus(tr('yt_aic_buffering', 'Буферизация...'));
                                 if (!session.bufferStuckTimer) {
                                     session.bufferStuckTimer = setTimeout(function () {
                                         if (!session.destroyed && !session.fallbackStarted && session.state === 3) {
@@ -3663,12 +3607,12 @@
                                 }
                             } else if (st === 2) {
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
-                                stopPrebufStatus();
+                                setStatus('');
                                 releaseWakeLockOnly(session);
                                 showHud(false);
                             } else if (st === 0) {
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
-                                stopPrebufStatus();
+                                setStatus('');
                                 releaseWakeLockOnly(session);
                                 closeCleanYtOverlay(true);
                                 return;
@@ -4985,24 +4929,6 @@
         Lampa.SettingsApi.addParam({
             component: 'yt_aicinema',
             param: {
-                name: 'yt_aicinema_prebuf',
-                type: 'select',
-                values: {
-                    '0': tr('yt_aic_set_prebuf_0', 'Выкл (0 сек)'),
-                    '5': tr('yt_aic_set_prebuf_5', '5 сек'),
-                    '8': tr('yt_aic_set_prebuf_8', '8 сек'),
-                    '10': tr('yt_aic_set_prebuf_10', '10 сек')
-                },
-                default: '5'
-            },
-            field: {
-                name: tr('yt_aic_set_prebuf_name', 'Предбуферизация старта'),
-                description: tr('yt_aic_set_prebuf_descr', 'Сколько секунд буфера накопить перед стартом воспроизведения во встроенном оверлее YouTube')
-            }
-        });
-        Lampa.SettingsApi.addParam({
-            component: 'yt_aicinema',
-            param: {
                 name: 'yt_aicinema_max_quality',
                 type: 'select',
                 values: {
@@ -5113,7 +5039,6 @@
         getGlobalPlayerSetting: getGlobalPlayerSetting,
         isInnerPlayerSetting: isInnerPlayerSetting,
         getYtDlpServer: getYtDlpServer,
-        getSettingPrebuf: getSettingPrebuf,
         getSettingSubtitleLang: getSettingSubtitleLang,
         getSettingFilterMode: getSettingFilterMode,
         getSettingMaxQuality: getSettingMaxQuality,
