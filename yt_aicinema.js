@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.5.0';
+    var PLUGIN_VERSION = '2.6.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -153,15 +153,6 @@
             queries: ['synthwave ai music video cinematic', 'chillout ai generated music video', 'cinematic orchestral ai film music video', 'lofi ai animation music video']
         },
         {
-            id: 'music_electronic',
-            titleKey: 'yt_aic_s_music_electronic',
-            fallback: 'Электроника (Deep House / Trance / Techno / Progressive)',
-            isMusic: true,
-            musicCategory: true,
-            minSec: 150,
-            queries: ['deep house ai music video visualizer', 'progressive house melodic techno ai video', 'trance ai generated music video', 'techno ai visual art music video']
-        },
-        {
             id: 'music_female_vocal_trance',
             titleKey: 'yt_aic_s_music_female_vocal_trance',
             fallback: 'Female Vocal Trance',
@@ -245,10 +236,22 @@
             queries: ['historical ai film cinematic', 'epic historical ai animation', 'ancient history ai cinematic', 'ai generated epic historical scene']
         },
         {
-            id: 'space_doc',
-            titleKey: 'yt_aic_s_space_doc',
-            fallback: 'Космос и документальное',
-            queries: ['space ai documentary cinematic', 'cosmos ai film cinematic', 'ai generated space documentary', 'universe ai cinematic visual']
+            id: 'space',
+            titleKey: 'yt_aic_s_space',
+            fallback: 'Космос',
+            queries: ['space ai film cinematic', 'cosmos ai film cinematic', 'ai generated space visual journey', 'universe galaxy ai cinematic']
+        },
+        {
+            id: 'documentary',
+            titleKey: 'yt_aic_s_documentary',
+            fallback: 'Документальный',
+            queries: ['ai documentary short film', 'nature science ai documentary cinematic', 'ai generated documentary film', 'wildlife earth ai cinematic documentary']
+        },
+        {
+            id: 'history',
+            titleKey: 'yt_aic_s_history',
+            fallback: 'История',
+            queries: ['world history ai documentary cinematic', 'ancient civilizations ai reconstruction film', 'rome egypt medieval history ai film', 'historical chronicle ai generated video']
         },
         {
             id: 'comedy',
@@ -273,6 +276,15 @@
             titleKey: 'yt_aic_s_adventure_western',
             fallback: 'Приключения и вестерн',
             queries: ['adventure ai film cinematic', 'western ai cinematic', 'ai generated adventure animation', 'wild west ai short film']
+        },
+        {
+            id: 'music_electronic',
+            titleKey: 'yt_aic_s_music_electronic',
+            fallback: 'Электроника (Deep House / Trance / Techno / Progressive)',
+            isMusic: true,
+            musicCategory: true,
+            minSec: 150,
+            queries: ['deep house ai music video visualizer', 'progressive house melodic techno ai video', 'trance ai generated music video', 'techno ai visual art music video']
         }
     ];
 
@@ -420,7 +432,9 @@
         yt_aic_s_drama:                  { ru: 'Драма', uk: 'Драма', be: 'Драма', en: 'Drama' },
         yt_aic_s_action:                 { ru: 'Экшен', uk: 'Екшен', be: 'Экшэн', en: 'Action' },
         yt_aic_s_historical:             { ru: 'Исторические и эпос', uk: 'Історичні та епос', be: 'Гістарычныя і эпас', en: 'Historical & Epic' },
-        yt_aic_s_space_doc:              { ru: 'Космос и документальное', uk: 'Космос та документальне', be: 'Космас і дакументальнае', en: 'Space & Documentary' },
+        yt_aic_s_space:                  { ru: 'Космос', uk: 'Космос', be: 'Космас', en: 'Space' },
+        yt_aic_s_documentary:            { ru: 'Документальный', uk: 'Документальний', be: 'Дакументальны', en: 'Documentary' },
+        yt_aic_s_history:                { ru: 'История', uk: 'Історія', be: 'Гісторыя', en: 'History' },
         yt_aic_s_comedy:                 { ru: 'Комедия', uk: 'Комедія', be: 'Камедыя', en: 'Comedy' },
         yt_aic_s_postapoc:               { ru: 'Постапокалипсис и катастрофы', uk: 'Постапокаліпсис і катастрофи', be: 'Постапакаліпсіс і катастрофы', en: 'Post-Apocalyptic & Disaster' },
         yt_aic_s_romance:                { ru: 'Романтика и мелодрама', uk: 'Романтика і мелодрама', be: 'Рамантыка і меладрама', en: 'Romance & Melodrama' },
@@ -429,10 +443,13 @@
         yt_aic_set_filter_descr:         { ru: 'Строгий: приоритет проверенным студиям и высокому качеству. Широкий: больше результатов', uk: 'Суворий: пріоритет перевіреним студіям і високій якості. Широкий: більше результатів', be: 'Строгі: прыярытэт правераным студыям і высокай якасці. Шырокі: больш вынікаў', en: 'Strict: prioritize trusted studios and high quality. Wide: show more results' },
         yt_aic_set_filter_strict:        { ru: 'Строгий', uk: 'Суворий', be: 'Строгі', en: 'Strict' },
         yt_aic_set_filter_wide:          { ru: 'Широкий', uk: 'Широкий', be: 'Шырокі', en: 'Wide' },
-        yt_aic_set_qual_name:            { ru: 'Макс. качество (YouTube)', uk: 'Макс. якість (YouTube)', be: 'Макс. якасць (YouTube)', en: 'Max Quality (YouTube)' },
-        yt_aic_set_qual_descr:           { ru: 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)', uk: 'Обмеження якості в YouTube-оверлеї (підказка ABR для плавного відтворення на слабких ТБ)', be: 'Абмежаванне якасці ў YouTube-оверлеі (падказка ABR для плаўнага прайгравання на слабых ТБ)', en: 'Quality cap hint for YouTube overlay (helps prevent micro-stutters on 1080p/older TVs)' },
+        yt_aic_set_qual_name:            { ru: 'Качество видео (YouTube)', uk: 'Якість відео (YouTube)', be: 'Якасць відэа (YouTube)', en: 'Video Quality (YouTube)' },
+        yt_aic_set_qual_descr:           { ru: 'Форсирование целевого качества в YouTube-оверлее через виртуальный viewport и IFrame API', uk: 'Форсування цільової якості у YouTube-оверлеї через віртуальний viewport та IFrame API', be: 'Фарсіраванне мэтавай якасці ў YouTube-оверлеі праз віртуальны viewport і IFrame API', en: 'Forces target quality in YouTube overlay via virtual viewport width & IFrame API' },
+        yt_aic_set_qual_480:             { ru: '480p (эконом)', uk: '480p (економ)', be: '480p (эканом)', en: '480p (eco)' },
         yt_aic_set_qual_720:             { ru: '720p (лёгкий)', uk: '720p (легкий)', be: '720p (лёгкі)', en: '720p (light)' },
         yt_aic_set_qual_1080:            { ru: '1080p (рекомендуется)', uk: '1080p (рекомендується)', be: '1080p (рэкамендуецца)', en: '1080p (recommended)' },
+        yt_aic_set_qual_1440:            { ru: '1440p (2K)', uk: '1440p (2K)', be: '1440p (2K)', en: '1440p (2K)' },
+        yt_aic_set_qual_2160:            { ru: '2160p (4K)', uk: '2160p (4K)', be: '2160p (4K)', en: '2160p (4K)' },
         yt_aic_set_qual_max:             { ru: 'Максимум (авто)', uk: 'Максимум (авто)', be: 'Максімум (аўта)', en: 'Max (auto)' },
         yt_aic_set_sub_name:             { ru: 'Язык субтитров', uk: 'Мова субтитрів', be: 'Мова субтытраў', en: 'Subtitle Language' },
         yt_aic_set_sub_descr:            { ru: 'Авто: язык интерфейса Lampa (для музыкальных клипов субтитры выключены по умолчанию)', uk: 'Авто: мова інтерфейсу Lampa (для музичних кліпів субтитри вимкнені за замовчуванням)', be: 'Аўта: мова інтэрфейсу Lampa (для музычных кліпаў субтытры выключаны па змаўчанні)', en: 'Auto: follows Lampa UI language (off by default on music videos)' },
@@ -757,7 +774,7 @@
 
     function getSettingMaxQuality() {
         var v = String(storageGet('yt_aicinema_max_quality', 'hd1080') || 'hd1080').toLowerCase();
-        if (v === 'hd720' || v === 'hd1080' || v === 'highres') return v;
+        if (v === 'large' || v === 'hd720' || v === 'hd1080' || v === 'hd1440' || v === 'hd2160' || v === 'highres') return v;
         return 'hd1080';
     }
 
@@ -2180,6 +2197,7 @@
             if (out.length) shelves[sid] = out;
         }
         if (total === 0) return null;
+        if (shelves.space_doc && !shelves.space) shelves.space = shelves.space_doc;
         return { version: 1, channels: channels, shelves: shelves, total: total };
     }
 
@@ -2568,68 +2586,162 @@
         return false;
     }
 
+    function isHistoryBucket(where) {
+        return where === 'history' || where === 'viewed' || where === 'continued' || where === 'thrown';
+    }
+
+    function sanitizeFavoriteStoreObj(fav) {
+        if (!fav || typeof fav !== 'object') return false;
+        var cards = Array.isArray(fav.card) ? fav.card : [];
+        var ownIds = {};
+        var keepIds = {};
+        var i;
+        for (i = 0; i < cards.length; i++) {
+            if (cards[i] && isOwnHistoryItem(cards[i])) {
+                var oid = String(cards[i].id || cards[i].ytId || '');
+                if (isSafeKey(oid)) ownIds[oid] = true;
+            }
+        }
+        for (var ok in opened_yt_ids) {
+            if (isSafeKey(ok) && Object.prototype.hasOwnProperty.call(opened_yt_ids, ok)) ownIds[ok] = true;
+        }
+        var otherKeys = ['book', 'like', 'wath'];
+        for (var k = 0; k < otherKeys.length; k++) {
+            var arr = Array.isArray(fav[otherKeys[k]]) ? fav[otherKeys[k]] : [];
+            for (i = 0; i < arr.length; i++) {
+                var kid = String(arr[i]);
+                if (isSafeKey(kid)) keepIds[kid] = true;
+            }
+        }
+        var changed = false;
+        var histKeys = ['history', 'viewed', 'continued', 'thrown'];
+        for (var h = 0; h < histKeys.length; h++) {
+            var hk = histKeys[h];
+            if (!Array.isArray(fav[hk])) continue;
+            var nextArr = [];
+            for (i = 0; i < fav[hk].length; i++) {
+                var hid = String(fav[hk][i]);
+                if (isSafeKey(hid) && ownIds[hid]) { changed = true; continue; }
+                nextArr.push(fav[hk][i]);
+            }
+            if (nextArr.length !== fav[hk].length) fav[hk] = nextArr;
+        }
+        if (changed && cards.length) {
+            fav.card = cards.filter(function (c) {
+                if (!c || !isOwnHistoryItem(c)) return true;
+                var cid = String(c.id || c.ytId || '');
+                return isSafeKey(cid) && !!keepIds[cid];
+            });
+        }
+        return changed;
+    }
+
+    function sanitizeAccountBookmarksVal(val) {
+        if (!Array.isArray(val)) return { changed: false, val: val };
+        var out = [];
+        var changed = false;
+        for (var i = 0; i < val.length; i++) {
+            var row = val[i];
+            if (row && typeof row === 'object' && isHistoryBucket(String(row.type || ''))) {
+                var cardObj = row.data || row.card || null;
+                if (typeof cardObj === 'string') cardObj = safeJsonParse(cardObj, null);
+                var rowId = String(row.card_id || (cardObj && (cardObj.id || cardObj.ytId)) || '');
+                if ((cardObj && isOwnHistoryItem(cardObj)) || (isSafeKey(rowId) && opened_yt_ids[rowId])) {
+                    changed = true;
+                    continue;
+                }
+            }
+            out.push(row);
+        }
+        return { changed: changed, val: out };
+    }
+
     function purgeGlobalFavoriteHistory() {
         try {
             var fav = storageGet('favorite', null);
             if (typeof fav === 'string') fav = safeJsonParse(fav, null);
-            if (!fav || typeof fav !== 'object') return;
-            var cards = Array.isArray(fav.card) ? fav.card : [];
-            var ownIds = {};
-            var keepIds = {};
-            var i;
-            for (i = 0; i < cards.length; i++) {
-                if (cards[i] && (cards[i].source === HISTORY_SOURCE || cards[i]._yt_aicinema === true)) {
-                    var oid = String(cards[i].id);
-                    if (isSafeKey(oid)) ownIds[oid] = true;
-                }
-            }
-            var otherKeys = ['book', 'like', 'wath'];
-            for (var k = 0; k < otherKeys.length; k++) {
-                var arr = Array.isArray(fav[otherKeys[k]]) ? fav[otherKeys[k]] : [];
-                for (i = 0; i < arr.length; i++) {
-                    var kid = String(arr[i]);
-                    if (isSafeKey(kid)) keepIds[kid] = true;
-                }
-            }
-            var changed = false;
-            var histKeys = ['history', 'viewed', 'continued'];
-            for (var h = 0; h < histKeys.length; h++) {
-                var hk = histKeys[h];
-                if (!Array.isArray(fav[hk])) continue;
-                var nextArr = [];
-                for (i = 0; i < fav[hk].length; i++) {
-                    var hid = String(fav[hk][i]);
-                    if (isSafeKey(hid) && ownIds[hid]) { changed = true; continue; }
-                    nextArr.push(fav[hk][i]);
-                }
-                if (nextArr.length !== fav[hk].length) fav[hk] = nextArr;
-            }
-            if (changed) {
-                fav.card = cards.filter(function (c) {
-                    if (!c || (c.source !== HISTORY_SOURCE && c._yt_aicinema !== true)) return true;
-                    var cid = String(c.id);
-                    return isSafeKey(cid) && !!keepIds[cid];
-                });
+            if (sanitizeFavoriteStoreObj(fav)) {
                 storageSet('favorite', fav);
             }
         } catch (e) {}
+        try {
+            var ab = storageGet('account_bookmarks', null);
+            if (typeof ab === 'string') ab = safeJsonParse(ab, null);
+            var res = sanitizeAccountBookmarksVal(ab);
+            if (res.changed) storageSet('account_bookmarks', res.val);
+        } catch (e2) {}
     }
 
     function installHistoryIsolation() {
         seedOpenedIdsFromRecent();
         window.__lampa_isolated_sources = window.__lampa_isolated_sources || {};
         window.__lampa_isolated_sources[HISTORY_SOURCE] = true;
-        if (window.Lampa && Lampa.Favorite && typeof Lampa.Favorite.add === 'function' && !Lampa.Favorite.add.__ytAicWrapped) {
-            var prevAdd = Lampa.Favorite.add;
-            var wrappedAdd = function (where, card) {
-                if (isOwnHistoryItem(card) && (where === 'history' || where === 'viewed' || where === 'continued')) {
-                    if (where === 'history') saveRecentCard(card);
+
+        function wrapBucketMethod(owner, methodName) {
+            if (!owner || typeof owner[methodName] !== 'function' || owner[methodName].__ytAicWrapped) return;
+            var prevFn = owner[methodName];
+            var wrapped = function (where, card) {
+                var w = where;
+                var c = card;
+                if (w && typeof w === 'object' && typeof c === 'undefined') {
+                    c = w.data || w.card || w;
+                    w = w.type || w.where || '';
+                }
+                if (isHistoryBucket(String(w || '')) && isOwnHistoryItem(c)) {
+                    if (String(w) === 'history' && c && typeof c === 'object') saveRecentCard(c);
                     return;
                 }
-                return prevAdd.apply(this, arguments);
+                return prevFn.apply(this, arguments);
             };
-            wrappedAdd.__ytAicWrapped = true;
-            Lampa.Favorite.add = wrappedAdd;
+            wrapped.__ytAicWrapped = true;
+            owner[methodName] = wrapped;
+        }
+
+        if (window.Lampa && Lampa.Favorite) {
+            wrapBucketMethod(Lampa.Favorite, 'add');
+            wrapBucketMethod(Lampa.Favorite, 'toggle');
+            wrapBucketMethod(Lampa.Favorite, 'change');
+        }
+        if (window.Lampa && Lampa.Account && Lampa.Account.Bookmarks) {
+            wrapBucketMethod(Lampa.Account.Bookmarks, 'add');
+            wrapBucketMethod(Lampa.Account.Bookmarks, 'save');
+            wrapBucketMethod(Lampa.Account.Bookmarks, 'update');
+        }
+        if (window.Lampa && Lampa.Timeline && typeof Lampa.Timeline.update === 'function' && !Lampa.Timeline.update.__ytAicWrapped) {
+            var prevTl = Lampa.Timeline.update;
+            var wrappedTl = function (hash, data) {
+                if (active_yt_overlay && !active_yt_overlay.destroyed) return;
+                if (hash && typeof hash === 'object' && isOwnHistoryItem(hash)) return;
+                if (data && typeof data === 'object' && isOwnHistoryItem(data)) return;
+                var hs = String(hash || '');
+                if (isSafeKey(hs) && opened_yt_ids[hs]) return;
+                return prevTl.apply(this, arguments);
+            };
+            wrappedTl.__ytAicWrapped = true;
+            Lampa.Timeline.update = wrappedTl;
+        }
+        if (window.Lampa && Lampa.Storage && typeof Lampa.Storage.set === 'function' && !Lampa.Storage.set.__ytAicWrapped) {
+            var prevSet = Lampa.Storage.set;
+            var wrappedSet = function (key, val) {
+                try {
+                    if (key === 'favorite') {
+                        var obj = (typeof val === 'string') ? safeJsonParse(val, null) : val;
+                        if (obj && typeof obj === 'object') {
+                            sanitizeFavoriteStoreObj(obj);
+                            arguments[1] = (typeof val === 'string') ? JSON.stringify(obj) : obj;
+                        }
+                    } else if (key === 'account_bookmarks') {
+                        var abObj = (typeof val === 'string') ? safeJsonParse(val, null) : val;
+                        var abRes = sanitizeAccountBookmarksVal(abObj);
+                        if (abRes.changed) {
+                            arguments[1] = (typeof val === 'string') ? JSON.stringify(abRes.val) : abRes.val;
+                        }
+                    }
+                } catch (es) {}
+                return prevSet.apply(this, arguments);
+            };
+            wrappedSet.__ytAicWrapped = true;
+            Lampa.Storage.set = wrappedSet;
         }
         purgeGlobalFavoriteHistory();
     }
@@ -2999,26 +3111,33 @@
     function applyQualityCap(player) {
         if (!player) return;
         var q = getSettingMaxQuality();
+        var ladder = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'];
         var target = q;
-        if (q === 'highres') {
-            var levels = null;
-            try {
-                if (typeof player.getAvailableQualityLevels === 'function') {
-                    levels = player.getAvailableQualityLevels();
-                }
-            } catch (el) {}
-            target = '';
-            if (levels && levels.length) {
-                var order = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720'];
-                for (var i = 0; i < order.length; i++) {
-                    for (var j = 0; j < levels.length; j++) {
-                        if (levels[j] === order[i]) { target = order[i]; break; }
-                    }
-                    if (target) break;
-                }
+        var levels = null;
+        try {
+            if (typeof player.getAvailableQualityLevels === 'function') {
+                levels = player.getAvailableQualityLevels();
             }
-            if (!target) return;
+        } catch (el) {}
+
+        if (levels && levels.length) {
+            var startIdx = 0;
+            for (var s = 0; s < ladder.length; s++) {
+                if (ladder[s] === q) { startIdx = s; break; }
+            }
+            var found = '';
+            for (var i = startIdx; i < ladder.length; i++) {
+                for (var j = 0; j < levels.length; j++) {
+                    if (levels[j] === ladder[i]) { found = ladder[i]; break; }
+                }
+                if (found) break;
+            }
+            if (found) target = found;
+            else if (q === 'highres') return;
+        } else if (q === 'highres') {
+            return;
         }
+
         try {
             if (typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange(target, target);
         } catch (e1) {}
@@ -3036,6 +3155,7 @@
 
         if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
         if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
+        if (session.qualityRetryTimer) { clearTimeout(session.qualityRetryTimer); session.qualityRetryTimer = null; }
         if (session.hudTimer) { clearTimeout(session.hudTimer); session.hudTimer = null; }
         if (session.progressTimer) { clearInterval(session.progressTimer); session.progressTimer = null; }
         if (session.resizeHandler) {
@@ -3270,6 +3390,7 @@
             fallbackStarted: false,
             readyWatchdog: null,
             bufferStuckTimer: null,
+            qualityRetryTimer: null,
             hudTimer: null,
             progressTimer: null,
             resizeHandler: null,
@@ -3292,11 +3413,18 @@
             var frameH = ih + 120;
             var trStr = 'translateY(-60px)';
 
-            if (!isLegacySmartTv()) {
-                var minW = (q === 'hd720') ? 1280 : 1920;
-                if (iw > 0 && iw < minW) {
-                    scale = iw / minW;
-                    frameW = minW;
+            if (!isLegacySmartTv() && iw > 0) {
+                var targetW = iw;
+                if (q === 'large') targetW = 854;
+                else if (q === 'hd720') targetW = 1280;
+                else if (q === 'hd1080') targetW = 1920;
+                else if (q === 'hd1440') targetW = 2560;
+                else if (q === 'hd2160') targetW = 3840;
+                else targetW = Math.max(iw, 1920);
+
+                if (Math.abs(iw - targetW) > 4) {
+                    scale = iw / targetW;
+                    frameW = targetW;
                     frameH = Math.ceil(ih / scale) + 120;
                     trStr = 'scale(' + scale.toFixed(6) + ') translateY(-60px)';
                 }
@@ -3657,6 +3785,15 @@
                                 setStatus('');
                                 acquirePlaybackKeepAlive(session);
                                 applyQualityCap(session.player);
+                                if (!session.qualityRetryTimer) {
+                                    session.qualityRetryTimer = setTimeout(function () {
+                                        session.qualityRetryTimer = null;
+                                        if (!session.destroyed && session.player && session.state === 1) {
+                                            applyQualityCap(session.player);
+                                            updateHud();
+                                        }
+                                    }, 1500);
+                                }
                                 scheduleHudHide();
                             } else if (st === 3) {
                                 acquirePlaybackKeepAlive(session);
@@ -4996,15 +5133,18 @@
                 name: 'yt_aicinema_max_quality',
                 type: 'select',
                 values: {
+                    large: tr('yt_aic_set_qual_480', '480p (эконом)'),
                     hd720: tr('yt_aic_set_qual_720', '720p (лёгкий)'),
                     hd1080: tr('yt_aic_set_qual_1080', '1080p (рекомендуется)'),
+                    hd1440: tr('yt_aic_set_qual_1440', '1440p (2K)'),
+                    hd2160: tr('yt_aic_set_qual_2160', '2160p (4K)'),
                     highres: tr('yt_aic_set_qual_max', 'Максимум (авто)')
                 },
                 default: 'hd1080'
             },
             field: {
-                name: tr('yt_aic_set_qual_name', 'Макс. качество (YouTube)'),
-                description: tr('yt_aic_set_qual_descr', 'Ограничение качества в YouTube-оверлее (подсказка ABR для плавного воспроизведения на слабых ТВ)')
+                name: tr('yt_aic_set_qual_name', 'Качество видео (YouTube)'),
+                description: tr('yt_aic_set_qual_descr', 'Форсирование целевого качества в YouTube-оверлее через виртуальный viewport и IFrame API')
             }
         });
         Lampa.SettingsApi.addParam({
@@ -5060,6 +5200,7 @@
     function init() {
         initLang();
         installHistoryIsolation();
+        setTimeout(installHistoryIsolation, 2500);
         var style = document.createElement('style');
         style.textContent = STYLE;
         document.head.appendChild(style);
