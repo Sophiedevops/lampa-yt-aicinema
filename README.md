@@ -1,10 +1,10 @@
-# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.5.0)
+# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.6.0)
 
 <p align="center">
-  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.5.0-722ED1?style=for-the-badge" alt="Version 2.5.0"></a>
+  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.6.0-722ED1?style=for-the-badge" alt="Version 2.6.0"></a>
   <img src="https://img.shields.io/badge/Lampa-Plugin-0066DC?style=for-the-badge" alt="Lampa Plugin">
   <img src="https://img.shields.io/badge/ES5-Strict-ff69b4?style=for-the-badge" alt="ES5 Strict">
-  <img src="https://img.shields.io/badge/Shelves-25-13C2C2?style=for-the-badge" alt="25 Shelves">
+  <img src="https://img.shields.io/badge/Shelves-27-13C2C2?style=for-the-badge" alt="27 Shelves">
   <img src="https://img.shields.io/badge/Platform-Smart%20TV%20%7C%20Android%20TV%20%7C%20Web-52C41A?style=for-the-badge" alt="Platform">
   <img src="https://img.shields.io/badge/Languages-RU%20%7C%20UK%20%7C%20BE%20%7C%20EN-FA8C16?style=for-the-badge" alt="Languages">
   <img src="https://img.shields.io/badge/Catalog-Daily%20Auto--Update-E62117?style=for-the-badge" alt="Daily Auto-Update">
@@ -36,7 +36,7 @@
 
 ---
 
-### ✨ Ключевые возможности (`v2.5.0`)
+### ✨ Ключевые возможности (`v2.6.0`)
 
 - ⚡ **Мгновенный старт (~0.8 с) через CDN-каталог:** витрина открывается из статического [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, кэш 2 ч), который **ежедневно обновляется в `04:00 UTC`** через GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) с предварительной проверкой встраиваемости `oEmbed` (отсев ошибки `151/101/150`) и мягким скользящим перепроверением банов в [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first фильтр происхождения ИИ (`hasStrongAiProvenance`):** в каталоге остаются именно *сгенерированные* ИИ работы (Runway, Sora, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, формулы создания, технические подписи `Prompt:/Seed:` и проверенные студии), а обучалки, обзоры, научные конференции, панели, реакции, Shorts (`< 90с`) и обычные фильмы *про* ИИ отсеиваются.
@@ -47,7 +47,7 @@
 - 🎞️ **Без автопроигрывания + выбор серий (`Lampa.Select.show`):** автозапуск следующего случайного ролика **отключён** (по окончании видео плеер закрывается); многосерийные ИИ-фильмы (`Episode / Part / Ep. / Серия / Часть / S01E01`) помечаются бейджем **`СЕРИАЛ`** и открывают меню выбора серий (если найдено ≥2 серий).
 - 🌍 **Честные субтитры `CC` для 4 языков (`ru / uk / be / en`):** автоматическая привязка к языку интерфейса Lampa; дорожки `kind === 'descriptions'` не вызывают ложный бейдж `CC`, при отсутствии дорожки вызывается `unloadModule('captions')`.
 - 🌙 **Защита от скринсейвера Lampa и сна смартфона:** во время воспроизведения автоматически отключается `Lampa.Screensaver` (keepalive каждые 25 с) и удерживается экран активным через **Screen Wake Lock API** (с перезахватом при возврате на вкладку); на паузе Wake Lock отпускается, при закрытии всё восстанавливается.
-- 🕓 **Изолированная история:** просмотренные ролики не засоряют общую историю Lampa и хранятся в собственной полке `yt_aic_recent_v1`.
+- 🕓 **Изолированная история (локально + защита от синхронизации аккаунта CUB):** перехват `Lampa.Favorite` (`add`/`toggle`/`change`), `Lampa.Account.Bookmarks`, `Lampa.Timeline.update` и `Lampa.Storage.set` (`favorite`/`account_bookmarks`) не даёт карточкам плагина попадать в общую историю ни на текущем, ни на других устройствах аккаунта Lampa; недавние хранятся только в `yt_aic_recent_v1`.
 
 > ⏱️ **Почему глубокая подгрузка карточек намеренно замедлена?**
 > Хотя стартовая витрина открывается мгновенно (~0.8 с) из CDN-каталога, при глубокой прокрутке разделов и живом поиске плагин **намеренно выдерживает паузы** (`500 мс` между запросами в очереди + `500–650 мс` при скролле + экспоненциальный бэкофф при `429`/`403`). Это сделано специально:
@@ -56,13 +56,13 @@
 
 ---
 
-### 🗂️ 25 тематических полок
+### 🗂️ 27 тематических полок
 
 | Группа | Полки |
 | :--- | :--- |
 | **Витрина и хронометраж (5)** | Фестивали и студии · Топ ИИ-кино · Новинки · Короткометражки (4.5+ мин) · Полные фильмы (10+ мин) |
-| **Музыка (3)** | **Музыка** *(первой)* · Электроника (Deep House / Trance / Techno / Progressive) · Female Vocal Trance |
-| **Жанры (17)** | Sci-Fi · Стимпанк · Киберпанк · Фэнтези · **Анимация** · **Аниме** · ASMR / Без слов · Ужасы и мистика · Триллер / Нуар · Драма · Экшен · Исторические и эпос · Космос и документальное · Комедия · Постапокалипсис и катастрофы · Романтика и мелодрама · Приключения и вестерн |
+| **Музыка (3)** | **Музыка** *(первой)* · Female Vocal Trance · Электроника (Deep House / Trance / Techno / Progressive) *(внизу списка)* |
+| **Жанры (19)** | Sci-Fi · Стимпанк · Киберпанк · Фэнтези · **Анимация** · **Аниме** · ASMR / Без слов · Ужасы и мистика · Триллер / Нуар · Драма · Экшен · Исторические и эпос · **Космос** · **Документальный** · **История** · Комедия · Постапокалипсис и катастрофы · Романтика и мелодрама · Приключения и вестерн |
 
 ---
 
@@ -71,7 +71,7 @@
 | Параметр | Значения | Описание |
 | :--- | :--- | :--- |
 | **Режим отбора** | `Широкий` *(по умолчанию)* / `Строгий` | Широкий показывает больше результатов; Строгий требует сильный маркер ИИ-генерации |
-| **Макс. качество (YouTube)** | `720p` / `1080p` *(по умолчанию)* / `Max` | Подсказка качества ABR для плавного воспроизведения на 1080p/слабых ТВ |
+| **Качество видео (YouTube)** | `480p` / `720p` / `1080p` *(по умолчанию)* / `1440p` / `2160p (4K)` / `Max` | Форсирование целевого качества через виртуальный viewport (`854–3840px`) + IFrame API |
 | **Язык субтитров** | `Авто (Lampa)` / `RU` / `UK` / `BE` / `EN` / `Выкл` | На музыкальных клипах по умолчанию отключены |
 | **Сервер `yt-dlp`** | URL *(опционально)* | Только если в глобальных настройках Lampa выбран внешний плеер |
 | **CORS-прокси (Web)** | URL *(опционально)* | Только для Desktop Web (на Android TV запросы идут напрямую) |
@@ -89,7 +89,7 @@
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # ES5-плагин Lampa (v2.5.0)
+├── yt_aicinema.js                              # ES5-плагин Lampa (v2.6.0)
 ├── yt_aicinema_catalog.json                    # Статический каталог (обновляется ежедневно)
 ├── yt_aicinema_state.json                      # Состояние oEmbed-проверок и мягких сбросов
 ├── scripts/
@@ -122,7 +122,7 @@ lampa-yt-aicinema/
 
 ---
 
-### ✨ Highlights (`v2.5.0`)
+### ✨ Highlights (`v2.6.0`)
 
 - ⚡ **Instant startup (~0.8s) via CDN catalog:** loads the showcase from static [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, 2h cache), **automatically rebuilt daily at `04:00 UTC`** via GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) with `oEmbed` embeddability verification (filtering Error `151/101/150`) and soft rolling ban rechecks persisted in [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first AI provenance gate (`hasStrongAiProvenance`):** keeps videos *created with* AI (Sora, Runway, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, creation formulas, author signatures like `Prompt:/Seed:`, verified studios) while filtering out tutorials, reviews, academic conferences, panels, reactions, Shorts (`< 90s`), and ordinary films *about* AI.
@@ -133,7 +133,7 @@ lampa-yt-aicinema/
 - 🎞️ **No auto-next + Series Episode Picker (`Lampa.Select.show`):** random next-video auto-play is **disabled globally** (closes overlay on end); multi-part AI series (`Episode / Part / Ep. / Серия / Часть / S01E01`) display a **`SERIES`** badge and open an episode selector when ≥2 episodes are found.
 - 🌍 **Honest 4-language `CC` (`ru / uk / be / en`):** follows Lampa's UI language automatically; ignores `kind === 'descriptions'` tracks to prevent false `CC` badges and calls `unloadModule('captions')` when no matching track exists.
 - 🌙 **Screensaver & mobile Wake Lock guard:** disables `Lampa.Screensaver` (25s keepalive) and acquires the **Screen Wake Lock API** during active playback (re-acquired on `visibilitychange`), releasing Wake Lock on pause and cleanly restoring everything on close.
-- 🕓 **Isolated watch history:** watched items never pollute Lampa's global history — stored locally in `yt_aic_recent_v1`.
+- 🕓 **Isolated watch history (local + CUB account sync guard):** wraps `Lampa.Favorite` (`add`/`toggle`/`change`), `Lampa.Account.Bookmarks`, `Lampa.Timeline.update`, and `Lampa.Storage.set` (`favorite`/`account_bookmarks`) so watched videos stay strictly in `yt_aic_recent_v1` and never leak to synced devices.
 
 > ⏱️ **Why is deep card loading intentionally throttled?**
 > While the initial showcase loads almost instantly (~0.8s) from the CDN catalog, live browsing and deep pagination are **intentionally paced** (`500 ms` request queue interval + `500–650 ms` scroll delay + exponential backoff on `429`/`403`). This is by design to:
@@ -142,13 +142,13 @@ lampa-yt-aicinema/
 
 ---
 
-### 🗂️ 25 Curated Shelves
+### 🗂️ 27 Curated Shelves
 
 | Group | Shelves |
 | :--- | :--- |
 | **Showcase & Length (5)** | Festivals & Studios · Top AI Cinema · New Releases · Short Films (4.5+ min) · Full Movies (10+ min) |
-| **Music (3)** | **Music** *(first)* · Electronic (Deep House / Trance / Techno / Progressive) · Female Vocal Trance |
-| **Genres (17)** | Sci-Fi · Steampunk · Cyberpunk · Fantasy · **Animation** · **Anime** · ASMR / No Talking · Horror & Mystery · Thriller / Noir · Drama · Action · Historical & Epic · Space & Documentary · Comedy · Post-Apocalyptic & Disaster · Romance & Melodrama · Adventure & Western |
+| **Music (3)** | **Music** *(first)* · Female Vocal Trance · Electronic (Deep House / Trance / Techno / Progressive) *(at the bottom)* |
+| **Genres (19)** | Sci-Fi · Steampunk · Cyberpunk · Fantasy · **Animation** · **Anime** · ASMR / No Talking · Horror & Mystery · Thriller / Noir · Drama · Action · Historical & Epic · **Space** · **Documentary** · **History** · Comedy · Post-Apocalyptic & Disaster · Romance & Melodrama · Adventure & Western |
 
 ---
 
@@ -163,7 +163,7 @@ lampa-yt-aicinema/
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # Lampa ES5 plugin (v2.5.0)
+├── yt_aicinema.js                              # Lampa ES5 plugin (v2.6.0)
 ├── yt_aicinema_catalog.json                    # Daily static CDN catalog
 ├── yt_aicinema_state.json                      # Persisted oEmbed & soft-reset state
 ├── scripts/
