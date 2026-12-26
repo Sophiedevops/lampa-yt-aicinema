@@ -76,6 +76,8 @@
 | **Сервер `yt-dlp`** | URL *(опционально)* | Только если в глобальных настройках Lampa выбран внешний плеер |
 | **CORS-прокси (Web)** | URL *(опционально)* | Только для Desktop Web (на Android TV запросы идут напрямую) |
 
+> ℹ️ **О качестве видео:** настройка `480p`–`4K` задаёт целевой виртуальный viewport и подсказку через YouTube IFrame API, но итоговым битрейтом и разрешением всё равно управляет сам YouTube (ABR). В условиях неавторизованного (непремиального) встроенного просмотра YouTube может сам ограничивать или плавно подбирать поток под канал связи, устройство и политику платформы — плагин работает с тем качеством, которое отдаёт YouTube.
+
 ---
 
 ### 🔒 Безопасность и архитектура
@@ -149,6 +151,8 @@ lampa-yt-aicinema/
 | **Showcase & Length (5)** | Festivals & Studios · Top AI Cinema · New Releases · Short Films (4.5+ min) · Full Movies (10+ min) |
 | **Music (3)** | **Music** *(first)* · Female Vocal Trance · Electronic (Deep House / Trance / Techno / Progressive) *(at the bottom)* |
 | **Genres (18)** | Sci-Fi · Steampunk · Cyberpunk · Fantasy · **Animation** · **Anime** · ASMR / No Talking · Horror & Mystery · Thriller / Noir · Drama · Action · **History** · **Space** · **Documentary** · Comedy · Post-Apocalyptic & Disaster · Romance & Melodrama · Adventure & Western |
+
+> ℹ️ **About video quality:** the `480p`–`4K` setting defines a target virtual viewport and hint via the YouTube IFrame API, but final resolution and bitrate are still controlled by YouTube (ABR). In unauthenticated (non-Premium) embedded playback, YouTube may cap or smoothly adapt the stream based on bandwidth, device capabilities, and platform policy — the plugin works with whatever quality YouTube delivers.
 
 ---
 
