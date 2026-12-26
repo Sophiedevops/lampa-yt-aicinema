@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.6.0';
+    var PLUGIN_VERSION = '2.6.1';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -232,8 +232,8 @@
         {
             id: 'historical',
             titleKey: 'yt_aic_s_historical',
-            fallback: 'Исторические и эпос',
-            queries: ['historical ai film cinematic', 'epic historical ai animation', 'ancient history ai cinematic', 'ai generated epic historical scene']
+            fallback: 'История',
+            queries: ['historical ai film cinematic', 'world history ai documentary cinematic', 'ancient civilizations ai reconstruction film', 'epic historical ai animation']
         },
         {
             id: 'space',
@@ -246,12 +246,6 @@
             titleKey: 'yt_aic_s_documentary',
             fallback: 'Документальный',
             queries: ['ai documentary short film', 'nature science ai documentary cinematic', 'ai generated documentary film', 'wildlife earth ai cinematic documentary']
-        },
-        {
-            id: 'history',
-            titleKey: 'yt_aic_s_history',
-            fallback: 'История',
-            queries: ['world history ai documentary cinematic', 'ancient civilizations ai reconstruction film', 'rome egypt medieval history ai film', 'historical chronicle ai generated video']
         },
         {
             id: 'comedy',
@@ -431,10 +425,9 @@
         yt_aic_s_thriller_noir:          { ru: 'Триллер / Нуар', uk: 'Трилер / Нуар', be: 'Трылер / Нуар', en: 'Thriller / Noir' },
         yt_aic_s_drama:                  { ru: 'Драма', uk: 'Драма', be: 'Драма', en: 'Drama' },
         yt_aic_s_action:                 { ru: 'Экшен', uk: 'Екшен', be: 'Экшэн', en: 'Action' },
-        yt_aic_s_historical:             { ru: 'Исторические и эпос', uk: 'Історичні та епос', be: 'Гістарычныя і эпас', en: 'Historical & Epic' },
+        yt_aic_s_historical:             { ru: 'История', uk: 'Історія', be: 'Гісторыя', en: 'History' },
         yt_aic_s_space:                  { ru: 'Космос', uk: 'Космос', be: 'Космас', en: 'Space' },
         yt_aic_s_documentary:            { ru: 'Документальный', uk: 'Документальний', be: 'Дакументальны', en: 'Documentary' },
-        yt_aic_s_history:                { ru: 'История', uk: 'Історія', be: 'Гісторыя', en: 'History' },
         yt_aic_s_comedy:                 { ru: 'Комедия', uk: 'Комедія', be: 'Камедыя', en: 'Comedy' },
         yt_aic_s_postapoc:               { ru: 'Постапокалипсис и катастрофы', uk: 'Постапокаліпсис і катастрофи', be: 'Постапакаліпсіс і катастрофы', en: 'Post-Apocalyptic & Disaster' },
         yt_aic_s_romance:                { ru: 'Романтика и мелодрама', uk: 'Романтика і мелодрама', be: 'Рамантыка і меладрама', en: 'Romance & Melodrama' },
