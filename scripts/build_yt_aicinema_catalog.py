@@ -97,7 +97,6 @@ SHELVES: list[dict[str, Any]] = [
     {"id": "shorts_films", "minSec": 270, "maxSec": 900, "queries": ["AI short film", "AI cinematic short"]},
     {"id": "full_movies", "minSec": 600, "queries": ["AI full movie", "AI feature film"]},
     {"id": "music_general", "isMusic": True, "minSec": 150, "excludeTechno": True, "queries": ["synthwave ai music video", "chillout ai generated music video", "cinematic orchestral ai music video"]},
-    {"id": "music_electronic", "isMusic": True, "minSec": 150, "queries": ["deep house ai music video", "trance ai generated music video", "progressive house ai visualizer"]},
     {"id": "music_female_vocal_trance", "isMusic": True, "minSec": 150, "queries": ["female vocal trance ai music video", "vocal trance ai animated video"]},
     {"id": "scifi", "queries": ["AI sci-fi short film", "AI science fiction film"]},
     {"id": "steampunk", "queries": ["AI steampunk short film", "steampunk AI animation"]},
@@ -111,11 +110,14 @@ SHELVES: list[dict[str, Any]] = [
     {"id": "drama", "queries": ["drama AI short film", "emotional AI film"]},
     {"id": "action", "queries": ["action AI short film", "AI generated action film"]},
     {"id": "historical", "queries": ["historical AI short film", "ancient history AI cinema"]},
-    {"id": "space_doc", "queries": ["space AI documentary", "cosmos AI short film"]},
+    {"id": "space", "queries": ["space AI short film", "cosmos AI cinematic"]},
+    {"id": "documentary", "queries": ["AI documentary short film", "nature science AI documentary"]},
+    {"id": "history", "queries": ["world history AI documentary", "ancient civilizations AI film"]},
     {"id": "comedy", "queries": ["comedy AI short film", "funny AI animation"]},
     {"id": "postapoc", "queries": ["post apocalyptic AI short film", "wasteland AI film"]},
     {"id": "romance", "queries": ["romance AI short film", "romantic AI animation"]},
     {"id": "adventure_western", "queries": ["adventure AI short film", "western AI short film"]},
+    {"id": "music_electronic", "isMusic": True, "minSec": 150, "queries": ["deep house ai music video", "trance ai generated music video", "progressive house ai visualizer"]},
 ]
 
 # Filtering regexes (aligned with yt_aicinema2.js v2.0.3+)
