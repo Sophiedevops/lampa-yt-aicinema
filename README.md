@@ -1,7 +1,7 @@
-# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.8.0)
+# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.9.0)
 
 <p align="center">
-  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.8.0-722ED1?style=for-the-badge" alt="Version 2.8.0"></a>
+  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.9.0-722ED1?style=for-the-badge" alt="Version 2.9.0"></a>
   <img src="https://img.shields.io/badge/Lampa-Plugin-0066DC?style=for-the-badge" alt="Lampa Plugin">
   <img src="https://img.shields.io/badge/ES5-Strict-ff69b4?style=for-the-badge" alt="ES5 Strict">
   <img src="https://img.shields.io/badge/Shelves-26-13C2C2?style=for-the-badge" alt="26 Shelves">
@@ -36,7 +36,7 @@
 
 ---
 
-### ✨ Ключевые возможности (`v2.8.0`)
+### ✨ Ключевые возможности (`v2.9.0`)
 
 - ⚡ **Мгновенный старт (~0.8 с) через CDN-каталог:** витрина открывается из статического [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, кэш 2 ч), который **ежедневно обновляется в `04:00 UTC`** через GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) с предварительной проверкой встраиваемости `oEmbed` (отсев ошибки `151/101/150`) и мягким скользящим перепроверением банов в [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first фильтр происхождения ИИ (`hasStrongAiProvenance`):** в каталоге остаются именно *сгенерированные* ИИ работы (Runway, Sora, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, формулы создания, технические подписи `Prompt:/Seed:` и проверенные студии), а обучалки, обзоры, научные конференции, панели, реакции, Shorts (`< 90с`) и обычные фильмы *про* ИИ отсеиваются.
@@ -46,7 +46,7 @@
 - 📺 **Clean YouTube Overlay + адаптивная ширина HD/4K + восстановление при ошибке `151`:** на экранах `≥ 1920px` и старых Smart TV 2013 (`isLegacySmartTv()`) работает `1:1`, на узких окнах и смартфонах (`< 1920px`) автоматически задаётся виртуальная ширина `1920px`/`1280px` для разблокировки `1080p`/`4K`, в HUD отображается лаконичный бейдж текущего качества (`1080p` / `720p` / `4K`), нативная буферизация YouTube, **watchdog `6 с` на `onReady`** (+ `12 с` на зависшем буфере), при ошибке `101 / 150 / 151` — каскад (`Android YouTube` / `yt-dlp` / прямой поток).
 - 🎞️ **Без автопроигрывания + выбор серий (`Lampa.Select.show`):** автозапуск следующего случайного ролика **отключён** (по окончании видео плеер закрывается); многосерийные ИИ-фильмы (`Episode / Part / Ep. / Серия / Часть / S01E01`) помечаются бейджем **`СЕРИАЛ`** и открывают меню выбора серий (если найдено ≥2 серий).
 - 🌍 **Честные субтитры `CC` для 4 языков (`ru / uk / be / en`):** автоматическая привязка к языку интерфейса Lampa; дорожки `kind === 'descriptions'` не вызывают ложный бейдж `CC`, при отсутствии дорожки вызывается `unloadModule('captions')`.
-- 🪶 **Бережный Low-RAM профиль для старых Smart TV 2013–2016 + авто-даунгрейд качества:** автоматическое распознавание LG `webOS` / `NetCast` / `Tizen` / `Orsay` / старых WebView (`Профиль устройства: Авто / Бережный / Полный`) переключает постеры на лёгкие `mqdefault.jpg` (`320×180`, в 3 раза меньше RAM), ограничивает число карточек и кэш в ОЗУ, принудительно очищает `iframe.src = 'about:blank'` и текстуры `img.src` при выходе (устраняет перезагрузки ТВ «для освобождения памяти»), а при застревании старта на слишком тяжёлом потоке автоматически понижает ступень (`→ 720p → 480p`) вместо зависания.
+- 🪶 **Бережный Low-RAM профиль для старых Smart TV 2013–2016 + жёсткий фильтр прямого HLS и авто-даунгрейд налету:** автоматическое распознавание LG `webOS` / `NetCast` / `Tizen` / `Orsay` / старых WebView (`Профиль устройства: Авто / Бережный / Полный`) переключает постеры на лёгкие `mqdefault.jpg` (`320×180`, в 3 раза меньше RAM), ограничивает кэш в ОЗУ и очищает `iframe.src = 'about:blank'` / `img.src` при выходе. Для прямого HLS-потока на Smart TV (`playDirect`) мастер-манифест фильтруется строго до выбранного потолка качества (`480p` / `720p` / `1080p` с учётом киноформата 21:9), оставляет **только аппаратный H.264 (`avc1`, ≤ 30 fps в бережном режиме, без `VP9/AV1/HEVC`)**, привязывает аудиодорожку и субтитры к языку Lampa, страхует `hls.js` (`autoLevelCapping`) и Samsung `AVPlay` (`ADAPTIVE_INFO`), а при реальных дропах кадров или рывках декодера `DirectVideoWatchdog` автоматически снижает качество на ступень (`1080p → 720p → 480p → 360p MP4`) с продолжением с той же секунды.
 - 🛡️ **Авто-изоляция от сторонних буферных плагинов (`BufferPluginShield`):** автоматически защищает воспроизведение YouTube / `yt-dlp` от вмешательства сторонних плагинов управления буфером Lampa (микро-перемоток `currentTime` и фоновых `watchdog`-таймеров) только на время просмотра в `AI Cinema YT` — без записи в `localStorage` и с полным сохранением их работы для обычных фильмов, HLS и торрентов.
 - 🌙 **Защита от скринсейвера Lampa и сна смартфона:** во время воспроизведения автоматически отключается `Lampa.Screensaver` (keepalive каждые 25 с) и удерживается экран активным через **Screen Wake Lock API** (с перезахватом при возврате на вкладку); на паузе Wake Lock отпускается, при закрытии всё восстанавливается.
 - 🕓 **Изолированная история (локально + защита от синхронизации аккаунта CUB):** перехват `Lampa.Favorite` (`add`/`toggle`/`change`), `Lampa.Account.Bookmarks`, `Lampa.Timeline.update` и `Lampa.Storage.set` (`favorite`/`account_bookmarks`) не даёт карточкам плагина попадать в общую историю ни на текущем, ни на других устройствах аккаунта Lampa; недавние хранятся только в `yt_aic_recent_v1`.
@@ -94,7 +94,7 @@
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # ES5-плагин Lampa (v2.8.0)
+├── yt_aicinema.js                              # ES5-плагин Lampa (v2.9.0)
 ├── yt_aicinema_catalog.json                    # Статический каталог (обновляется ежедневно)
 ├── yt_aicinema_state.json                      # Состояние oEmbed-проверок и мягких сбросов
 ├── scripts/
@@ -127,7 +127,7 @@ lampa-yt-aicinema/
 
 ---
 
-### ✨ Highlights (`v2.8.0`)
+### ✨ Highlights (`v2.9.0`)
 
 - ⚡ **Instant startup (~0.8s) via CDN catalog:** loads the showcase from static [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, 2h cache), **automatically rebuilt daily at `04:00 UTC`** via GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) with `oEmbed` embeddability verification (filtering Error `151/101/150`) and soft rolling ban rechecks persisted in [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first AI provenance gate (`hasStrongAiProvenance`):** keeps videos *created with* AI (Sora, Runway, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, creation formulas, author signatures like `Prompt:/Seed:`, verified studios) while filtering out tutorials, reviews, academic conferences, panels, reactions, Shorts (`< 90s`), and ordinary films *about* AI.
@@ -137,7 +137,7 @@ lampa-yt-aicinema/
 - 📺 **Clean YouTube Overlay + Adaptive HD/4K Width + Error `151` recovery:** runs `1:1` on `≥ 1920px` displays and 2013 Smart TVs (`isLegacySmartTv()`), automatically scales virtual iframe width (`1920px`/`1280px`) on narrow viewports/phones to unlock `1080p`/`4K`, displays a clean live quality badge (`1080p` / `720p` / `4K`) in HUD, uses native YouTube buffering, **6s `onReady` watchdog** (+ 12s stuck-buffer fallback), and cascades embed-blocked errors (`101 / 150 / 151`) to Android YouTube / `yt-dlp` / direct stream.
 - 🎞️ **No auto-next + Series Episode Picker (`Lampa.Select.show`):** random next-video auto-play is **disabled globally** (closes overlay on end); multi-part AI series (`Episode / Part / Ep. / Серия / Часть / S01E01`) display a **`SERIES`** badge and open an episode selector when ≥2 episodes are found.
 - 🌍 **Honest 4-language `CC` (`ru / uk / be / en`):** follows Lampa's UI language automatically; ignores `kind === 'descriptions'` tracks to prevent false `CC` badges and calls `unloadModule('captions')` when no matching track exists.
-- 🪶 **Smart TV Low-RAM Profile + Auto-Quality Downgrade:** auto-detects legacy/low-RAM Smart TVs (LG `webOS` / `NetCast` / `Tizen` / `Orsay` / older WebViews) to use `mqdefault.jpg` posters (3× lower RGBA texture memory), cap in-memory caches and cards per row, flush `iframe.src = 'about:blank'` and `img.src` on destroy (preventing OOM app restarts), and automatically step down quality (`→ 720p → 480p`) if playback stalls on startup instead of hanging.
+- 🪶 **Smart TV Low-RAM Profile + Direct HLS H.264 Ceiling & Live Stutter Watchdog:** auto-detects legacy/low-RAM Smart TVs (LG `webOS` / `NetCast` / `Tizen` / `Orsay` / older WebViews) to use `mqdefault.jpg` posters, cap in-memory caches, and flush `iframe.src = 'about:blank'` / `img.src` on destroy. On Smart TV direct HLS playback (`playDirect`), filters the master `.m3u8` strictly to the chosen quality ceiling (`480p` / `720p` / `1080p`, 21:9 cinema-aware), strips `VP9/AV1/HEVC` and `60fps` in Low-RAM mode (**hardware H.264 `avc1` only**), enforces `hls.js` `autoLevelCapping` and Samsung `AVPlay` `ADAPTIVE_INFO`, and runs `DirectVideoWatchdog` to step down (`1080p → 720p → 480p → 360p MP4`) at the current timestamp if frame drops or decoder stutters occur.
 - 🛡️ **Third-party buffer plugin isolation (`BufferPluginShield`):** automatically shields YouTube / `yt-dlp` playback from external Lampa buffer-management plugins (preventing micro-seek `currentTime` kicks and stray background watchdogs) exclusively during `AI Cinema YT` sessions — with zero `localStorage` writes and seamless restoration for regular VOD/HLS/torrent playback.
 - 🌙 **Screensaver & mobile Wake Lock guard:** disables `Lampa.Screensaver` (25s keepalive) and acquires the **Screen Wake Lock API** during active playback (re-acquired on `visibilitychange`), releasing Wake Lock on pause and cleanly restoring everything on close.
 - 🕓 **Isolated watch history (local + CUB account sync guard):** wraps `Lampa.Favorite` (`add`/`toggle`/`change`), `Lampa.Account.Bookmarks`, `Lampa.Timeline.update`, and `Lampa.Storage.set` (`favorite`/`account_bookmarks`) so watched videos stay strictly in `yt_aic_recent_v1` and never leak to synced devices.
@@ -172,7 +172,7 @@ lampa-yt-aicinema/
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # Lampa ES5 plugin (v2.8.0)
+├── yt_aicinema.js                              # Lampa ES5 plugin (v2.9.0)
 ├── yt_aicinema_catalog.json                    # Daily static CDN catalog
 ├── yt_aicinema_state.json                      # Persisted oEmbed & soft-reset state
 ├── scripts/
