@@ -4,7 +4,7 @@
     if (window.yt_aicinema_lampa_plugin) return;
     window.yt_aicinema_lampa_plugin = true;
 
-    var PLUGIN_VERSION = '2.7.0';
+    var PLUGIN_VERSION = '2.8.0';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -444,6 +444,12 @@
         yt_aic_set_qual_1440:            { ru: '1440p (2K)', uk: '1440p (2K)', be: '1440p (2K)', en: '1440p (2K)' },
         yt_aic_set_qual_2160:            { ru: '2160p (4K)', uk: '2160p (4K)', be: '2160p (4K)', en: '2160p (4K)' },
         yt_aic_set_qual_max:             { ru: 'Максимум (авто)', uk: 'Максимум (авто)', be: 'Максімум (аўта)', en: 'Max (auto)' },
+        yt_aic_set_dev_name:             { ru: 'Профиль устройства (память)', uk: 'Профіль пристрою (пам’ять)', be: 'Профіль прылады (памяць)', en: 'Device Profile (Memory)' },
+        yt_aic_set_dev_descr:            { ru: 'Авто: сам определяет старые Smart TV (webOS / Tizen / NetCast) и включает бережный режим памяти и безопасное качество', uk: 'Авто: сам визначає старі Smart TV (webOS / Tizen / NetCast) та вмикає ощадливий режим пам’яті', be: 'Аўта: сам вызначае старыя Smart TV (webOS / Tizen / NetCast) і ўключае ашчадны рэжым памяці', en: 'Auto: detects legacy/low-RAM Smart TVs (webOS / Tizen / NetCast) to prevent OOM restarts and 4K hangs' },
+        yt_aic_set_dev_auto:             { ru: 'Авто (рекомендуется)', uk: 'Авто (рекомендується)', be: 'Аўта (рэкамендуецца)', en: 'Auto (recommended)' },
+        yt_aic_set_dev_low:              { ru: 'Бережный (старые Smart TV)', uk: 'Ощадливий (старі Smart TV)', be: 'Ашчадны (старыя Smart TV)', en: 'Low-RAM (legacy Smart TV)' },
+        yt_aic_set_dev_full:             { ru: 'Полный (современные устройства)', uk: 'Повний (сучасні пристрої)', be: 'Поўны (сучасныя прылады)', en: 'Full (modern devices)' },
+        yt_aic_qual_downgrade:           { ru: 'Снижаем качество до {q} для плавного старта...', uk: 'Знижуємо якість до {q} для плавного старту...', be: 'Зніжаем якасць да {q} для плаўнага старту...', en: 'Lowering quality to {q} for smooth playback...' },
         yt_aic_set_sub_name:             { ru: 'Язык субтитров', uk: 'Мова субтитрів', be: 'Мова субтытраў', en: 'Subtitle Language' },
         yt_aic_set_sub_descr:            { ru: 'Авто: язык интерфейса Lampa (для музыкальных клипов субтитры выключены по умолчанию)', uk: 'Авто: мова інтерфейсу Lampa (для музичних кліпів субтитри вимкнені за замовчуванням)', be: 'Аўта: мова інтэрфейсу Lampa (для музычных кліпаў субтытры выключаны па змаўчанні)', en: 'Auto: follows Lampa UI language (off by default on music videos)' },
         yt_aic_set_sub_auto:             { ru: 'Авто (язык Lampa)', uk: 'Авто (мова Lampa)', be: 'Аўта (мова Lampa)', en: 'Auto (Lampa language)' },
@@ -698,7 +704,7 @@
 
     function isLegacySmartTv() {
         var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
-        if (/NetCast|Web0S\/1\.|webOS\/1\.|webOS\.TV-201[34]|Maple|SmartHub|Opera\s*TV|Presto/i.test(ua)) {
+        if (/NetCast|Maple|Orsay|Opera\s*TV|Presto/i.test(ua)) {
             return true;
         }
         if (isTvOrAndroid()) {
@@ -707,6 +713,24 @@
             var hasMse = (typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined');
             if (!hasPromise || !hasRaf || !hasMse) return true;
         }
+        return false;
+    }
+
+    function detectLowRamSmartTv() {
+        if (isLegacySmartTv()) return true;
+        var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
+        if (/Web0S|webOS|LG\s*Browser|Tizen\s*[2-4]\.|SmartHub|VIDAA|Viera|HbbTV/i.test(ua)) {
+            var cm = /Chrome\/(\d+)\./i.exec(ua);
+            if (!cm || (parseInt(cm[1], 10) || 0) < 84) return true;
+        }
+        if (isTvOrAndroid() && /Chrome\/[2-5]\d\./i.test(ua)) {
+            return true;
+        }
+        try {
+            if (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 1.5) {
+                return true;
+            }
+        } catch (em) {}
         return false;
     }
 
@@ -765,10 +789,93 @@
         return (s && Object.prototype.hasOwnProperty.call(map, s)) ? map[s] : '';
     }
 
+    var runtime_safe_quality_cap = '';
+    var last_observed_qual_setting = '';
+    var QUALITY_LADDER = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large'];
+
+    function getSettingDeviceMode() {
+        var v = String(storageGet('yt_aicinema_device_mode', 'auto') || 'auto').toLowerCase();
+        if (v === 'low_ram' || v === 'full' || v === 'auto') return v;
+        return 'auto';
+    }
+
+    function isLowRamModeActive() {
+        var m = getSettingDeviceMode();
+        if (m === 'low_ram') return true;
+        if (m === 'full') return false;
+        return detectLowRamSmartTv();
+    }
+
+    function getEffectiveCardsPerPage() {
+        return isLowRamModeActive() ? 12 : CARDS_PER_PAGE;
+    }
+
+    function getEffectiveShelfBatchSize() {
+        return isLowRamModeActive() ? 2 : SHELF_BATCH_SIZE;
+    }
+
+    function getEffectiveShelfCacheLimit() {
+        return isLowRamModeActive() ? 6 : SHELF_CACHE_LIMIT;
+    }
+
+    function getEffectiveMetaCacheLimit() {
+        return isLowRamModeActive() ? 30 : META_CACHE_LIMIT;
+    }
+
+    function getPosterUrl(vid) {
+        var file = isLowRamModeActive() ? 'mqdefault.jpg' : 'hqdefault.jpg';
+        return 'https://i.ytimg.com/vi/' + String(vid || '') + '/' + file;
+    }
+
+    function qualityRankIndex(q) {
+        for (var i = 0; i < QUALITY_LADDER.length; i++) {
+            if (QUALITY_LADDER[i] === q) return i;
+        }
+        return 3;
+    }
+
+    function clampMoreConservativeQuality(qA, qB) {
+        if (!qA) return qB;
+        if (!qB) return qA;
+        return (qualityRankIndex(qA) >= qualityRankIndex(qB)) ? qA : qB;
+    }
+
     function getSettingMaxQuality() {
         var v = String(storageGet('yt_aicinema_max_quality', 'hd1080') || 'hd1080').toLowerCase();
-        if (v === 'large' || v === 'hd720' || v === 'hd1080' || v === 'hd1440' || v === 'hd2160' || v === 'highres') return v;
-        return 'hd1080';
+        if (v !== 'large' && v !== 'hd720' && v !== 'hd1080' && v !== 'hd1440' && v !== 'hd2160' && v !== 'highres') {
+            v = 'hd1080';
+        }
+        if (last_observed_qual_setting && last_observed_qual_setting !== v) {
+            runtime_safe_quality_cap = '';
+        }
+        last_observed_qual_setting = v;
+        return v;
+    }
+
+    function getEffectiveMaxQuality(overrideQ) {
+        var base = overrideQ || getSettingMaxQuality();
+        if (isLowRamModeActive()) {
+            var sh = 0;
+            try {
+                sh = (window.screen && window.screen.height) || window.innerHeight || 0;
+            } catch (es) {}
+            var hwCap = (sh > 0 && sh <= 768) ? 'hd720' : 'hd720';
+            base = clampMoreConservativeQuality(base, hwCap);
+            if (runtime_safe_quality_cap) {
+                base = clampMoreConservativeQuality(base, runtime_safe_quality_cap);
+            }
+        }
+        return base;
+    }
+
+    function getNextDowngradeQuality(curQ) {
+        var q = String(curQ || 'hd1080');
+        if (q === 'highres' || q === 'hd2160' || q === 'hd1440') {
+            return isLowRamModeActive() ? 'hd720' : 'hd1080';
+        }
+        if (q === 'hd1080') return 'hd720';
+        if (q === 'hd720') return 'large';
+        return '';
     }
 
     function getSettingSubtitleLang() {
@@ -1385,8 +1492,10 @@
     function saveCachedShelf(cacheKey, cards) {
         if (!isSafeKey(cacheKey)) return;
         var now = Date.now();
+        var shelfLim = getEffectiveShelfCacheLimit();
+        var maxPerShelf = isLowRamModeActive() ? 20 : 40;
         var compact = [];
-        for (var i = 0; i < Math.min((cards || []).length, 40); i++) {
+        for (var i = 0; i < Math.min((cards || []).length, maxPerShelf); i++) {
             var c = cards[i];
             compact.push({
                 id: c.ytId,
@@ -1415,6 +1524,14 @@
         }
         var entry = { ts: now, cards: compact };
         mem_shelf_cache[cacheKey] = entry;
+        var memKeys = [];
+        for (var mk in mem_shelf_cache) {
+            if (isSafeKey(mk) && Object.prototype.hasOwnProperty.call(mem_shelf_cache, mk)) memKeys.push(mk);
+        }
+        if (memKeys.length > shelfLim) {
+            memKeys.sort(function (a, b) { return ((mem_shelf_cache[b] && mem_shelf_cache[b].ts) || 0) - ((mem_shelf_cache[a] && mem_shelf_cache[a].ts) || 0); });
+            for (var mj = shelfLim; mj < memKeys.length; mj++) delete mem_shelf_cache[memKeys[mj]];
+        }
 
         var map = loadShelfCacheMap();
         map[cacheKey] = entry;
@@ -1425,10 +1542,10 @@
                 else keys.push(k);
             }
         }
-        if (keys.length > SHELF_CACHE_LIMIT) {
+        if (keys.length > shelfLim) {
             keys.sort(function (a, b) { return (map[b].ts || 0) - (map[a].ts || 0); });
             var trimmed = {};
-            for (var j = 0; j < SHELF_CACHE_LIMIT; j++) {
+            for (var j = 0; j < shelfLim; j++) {
                 if (isSafeKey(keys[j])) trimmed[keys[j]] = map[keys[j]];
             }
             map = trimmed;
@@ -1448,7 +1565,16 @@
             isMusic: !!card.isMusic,
             score: card.score || 0
         };
+        var metaLim = getEffectiveMetaCacheLimit();
         mem_meta_cache[card.ytId] = meta;
+        var mmKeys = [];
+        for (var mmk in mem_meta_cache) {
+            if (isSafeKey(mmk) && Object.prototype.hasOwnProperty.call(mem_meta_cache, mmk)) mmKeys.push(mmk);
+        }
+        if (mmKeys.length > metaLim) {
+            mmKeys.sort(function (a, b) { return ((mem_meta_cache[b] && mem_meta_cache[b].ts) || 0) - ((mem_meta_cache[a] && mem_meta_cache[a].ts) || 0); });
+            for (var mmi = metaLim; mmi < mmKeys.length; mmi++) delete mem_meta_cache[mmKeys[mmi]];
+        }
 
         var raw = storageGet(META_CACHE_KEY, null);
         if (typeof raw === 'string') raw = safeJsonParse(raw, null);
@@ -1461,10 +1587,10 @@
                 else keys.push(k);
             }
         }
-        if (keys.length > META_CACHE_LIMIT) {
+        if (keys.length > metaLim) {
             keys.sort(function (a, b) { return (map[b].ts || 0) - (map[a].ts || 0); });
             var trimmed = {};
-            for (var i = 0; i < META_CACHE_LIMIT; i++) {
+            for (var i = 0; i < metaLim; i++) {
                 if (isSafeKey(keys[i])) trimmed[keys[i]] = map[keys[i]];
             }
             map = trimmed;
@@ -1788,7 +1914,7 @@
             }
 
             var thumbs = (vr.thumbnail && vr.thumbnail.thumbnails) || [];
-            var poster = 'https://i.ytimg.com/vi/' + ytId + '/hqdefault.jpg';
+            var poster = getPosterUrl(ytId);
 
             items.push({
                 id: ytId,
@@ -1929,7 +2055,7 @@
             var desc = stripTags(v.description || '');
             var isHd = !!(v.is4k || v.is8k);
             var hasCaptions = !!v.hasCaptions;
-            var poster = 'https://i.ytimg.com/vi/' + ytId + '/hqdefault.jpg';
+            var poster = getPosterUrl(ytId);
 
             var thumbs = [];
             if (Array.isArray(v.videoThumbnails)) {
@@ -2159,7 +2285,7 @@
                 if (!desc && cname) {
                     desc = cname + (lenSec > 0 ? (' · ' + formatTime(lenSec)) : '');
                 }
-                var poster = 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg';
+                var poster = getPosterUrl(vid);
                 out.push({
                     id: vid,
                     ytId: vid,
@@ -2356,7 +2482,7 @@
                     }
                 }
                 var lenSec = parseInt(vr.lengthSeconds, 10) || parseDurationText(getTextFromRuns(vr.lengthText));
-                var poster = 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg';
+                var poster = getPosterUrl(vid);
                 items.push({
                     id: vid,
                     ytId: vid,
@@ -2534,7 +2660,7 @@
         var ytId = String(card.ytId);
         if (isSafeKey(ytId)) opened_yt_ids[ytId] = true;
         var title = stripTags(card.title || card.name || MENU_TITLE) || MENU_TITLE;
-        var poster = safeHttpUrl(card.img || card.poster || ('https://i.ytimg.com/vi/' + ytId + '/hqdefault.jpg'));
+        var poster = safeHttpUrl(card.img || card.poster || getPosterUrl(ytId));
         var item = {
             id: ytId,
             ytId: ytId,
@@ -3319,9 +3445,9 @@
         }
     }
 
-    function applyQualityCap(player) {
+    function applyQualityCap(player, overrideQ) {
         if (!player) return;
-        var q = getSettingMaxQuality();
+        var q = getEffectiveMaxQuality(overrideQ);
         var ladder = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium'];
         var target = q;
         var levels = null;
@@ -3377,14 +3503,39 @@
             try { window.removeEventListener('resize', session.resizeHandler); } catch (er) {}
             session.resizeHandler = null;
         }
-        if (session.player) {
-            try { if (typeof session.player.destroy === 'function') session.player.destroy(); } catch (ep) {}
-            session.player = null;
+        if (session.overlay) {
+            try {
+                var iframes = session.overlay.getElementsByTagName('iframe');
+                for (var fi = 0; fi < iframes.length; fi++) {
+                    try { iframes[fi].src = 'about:blank'; } catch (eb1) {}
+                }
+            } catch (ef1) {}
         }
-        if (session.overlay && session.overlay.parentNode) {
-            try { session.overlay.parentNode.removeChild(session.overlay); } catch (ed) {}
+        if (session.player) {
+            var pRef = session.player;
+            session.player = null;
+            try { if (typeof pRef.destroy === 'function') pRef.destroy(); } catch (ep) {}
+        }
+        if (session.overlay) {
+            try {
+                var remIframes = session.overlay.getElementsByTagName('iframe');
+                while (remIframes.length > 0) {
+                    var rif = remIframes[0];
+                    try { rif.src = 'about:blank'; } catch (eb2) {}
+                    if (rif.parentNode) rif.parentNode.removeChild(rif);
+                    else break;
+                }
+                while (session.overlay.firstChild) {
+                    session.overlay.removeChild(session.overlay.firstChild);
+                }
+            } catch (ef2) {}
+            if (session.overlay.parentNode) {
+                try { session.overlay.parentNode.removeChild(session.overlay); } catch (ed) {}
+            }
         }
         session.overlay = null;
+        session.frame = null;
+        session.mount = null;
 
         if (restoreController) {
             try {
@@ -3408,7 +3559,7 @@
             if (!isSafeKey(id) || seen[id]) continue;
             seen[id] = true;
             if (id === chosenId) chosenIdx = out.length;
-            var poster = safeHttpUrl(item.img || item.poster || ('https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'));
+            var poster = safeHttpUrl(item.img || item.poster || getPosterUrl(id));
             out.push({
                 id: id,
                 ytId: id,
@@ -3424,7 +3575,7 @@
             });
         }
         if (chosenIdx === -1) {
-            var cposter = safeHttpUrl(video.img || video.poster || ('https://i.ytimg.com/vi/' + chosenId + '/hqdefault.jpg'));
+            var cposter = safeHttpUrl(video.img || video.poster || getPosterUrl(chosenId));
             out.unshift({
                 id: chosenId,
                 ytId: chosenId,
@@ -3588,6 +3739,9 @@
         hudEl.appendChild(controlsRow);
         overlay.appendChild(hudEl);
 
+        var sessionQuality = getEffectiveMaxQuality(opts && opts.qualityOverride);
+        var downgradeStep = (opts && typeof opts.downgradeStep === 'number') ? opts.downgradeStep : 0;
+
         var session = {
             seq: seq,
             overlay: overlay,
@@ -3598,6 +3752,9 @@
             playlist: plInfo.playlist,
             index: plInfo.index,
             lang: uiLang,
+            targetQuality: sessionQuality,
+            downgradeStep: downgradeStep,
+            hasPlayedOnce: false,
             ccLang: subCfg.lang || uiLang,
             ccEnabled: !!subCfg.enable,
             ccAvailable: null,
@@ -3625,13 +3782,20 @@
         function computeFrameMetrics() {
             var iw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
             var ih = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720;
-            var q = getSettingMaxQuality();
+            var q = session.targetQuality || getEffectiveMaxQuality();
             var scale = 1;
             var frameW = iw;
             var frameH = ih + 120;
             var trStr = 'translateY(-60px)';
 
-            if (!isLegacySmartTv() && iw > 0) {
+            if (isLowRamModeActive()) {
+                if (q === 'large' && iw > 858) {
+                    scale = iw / 854;
+                    frameW = 854;
+                    frameH = Math.ceil(ih / scale) + 120;
+                    trStr = 'scale(' + scale.toFixed(6) + ') translateY(-60px)';
+                }
+            } else if (!isLegacySmartTv() && iw > 0) {
                 var targetW = iw;
                 if (q === 'large') targetW = 854;
                 else if (q === 'hd720') targetW = 1280;
@@ -3800,6 +3964,37 @@
             playYoutubeNative(fv, fl);
         }
 
+        function tryAutoDowngradeOrFallback(reasonText) {
+            if (session.destroyed || session.fallbackStarted) return;
+            var nextQ = (session.downgradeStep < 2) ? getNextDowngradeQuality(session.targetQuality) : '';
+            if (nextQ) {
+                session.fallbackStarted = true;
+                var fv = session.video;
+                var fl = session.playlist;
+                var nextStep = session.downgradeStep + 1;
+                var keepLang = session.lang;
+                var wasSeries = !!(opts && opts.isSeries);
+                var wasDirect = !!(opts && opts.fromDirect);
+                if (isLowRamModeActive()) {
+                    runtime_safe_quality_cap = clampMoreConservativeQuality(runtime_safe_quality_cap, nextQ);
+                }
+                closeCleanYtOverlay(false);
+                var qHuman = formatYtQualityLabel(nextQ) || nextQ;
+                if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
+                    Lampa.Noty.show(tr('yt_aic_qual_downgrade', 'Снижаем качество до {q} для плавного старта...').replace('{q}', qHuman));
+                }
+                openCleanYtPlayer(fv, fl, {
+                    lang: keepLang,
+                    isSeries: wasSeries,
+                    fromDirect: wasDirect,
+                    qualityOverride: nextQ,
+                    downgradeStep: nextStep
+                });
+                return;
+            }
+            fallbackToNative(reasonText);
+        }
+
         function togglePlayPause() {
             if (!session.player || session.destroyed) return;
             if (session.state === 1) {
@@ -3921,9 +4116,9 @@
 
         session.readyWatchdog = setTimeout(function () {
             if (!session.destroyed && !session.readyFired) {
-                fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
+                tryAutoDowngradeOrFallback(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
             }
-        }, 6000);
+        }, 7000);
 
         session.progressTimer = setInterval(function () {
             if (!session.destroyed && session.player && (session.hudVisible || session.state === 3)) {
@@ -3973,12 +4168,20 @@
                             session.readyFired = true;
                             if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
                             applyCrop();
-                            applyQualityCap(session.player);
+                            applyQualityCap(session.player, session.targetQuality);
                             applyCaptions(session.player, session.ccLang, !!session.ccEnabled, session);
                             updateHud();
                             showHud(true);
                             setStatus('');
                             try { session.player.playVideo(); } catch (ep) {}
+                            if (!session.bufferStuckTimer) {
+                                session.bufferStuckTimer = setTimeout(function () {
+                                    session.bufferStuckTimer = null;
+                                    if (!session.destroyed && !session.fallbackStarted && !session.hasPlayedOnce && session.state !== 1 && session.state !== 2) {
+                                        tryAutoDowngradeOrFallback(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
+                                    }
+                                }, 8500);
+                            }
                         },
                         onAutoplayBlocked: function () {
                             if (session.destroyed || session.fallbackStarted) return;
@@ -3990,7 +4193,7 @@
                         },
                         onApiChange: function () {
                             if (session.destroyed || session.fallbackStarted) return;
-                            applyQualityCap(session.player);
+                            applyQualityCap(session.player, session.targetQuality);
                             applyCaptions(session.player, session.ccLang, !!session.ccEnabled, session);
                             updateHud();
                         },
@@ -3999,15 +4202,16 @@
                             var st = (ev && typeof ev.data === 'number') ? ev.data : -1;
                             session.state = st;
                             if (st === 1) {
+                                session.hasPlayedOnce = true;
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
                                 setStatus('');
                                 acquirePlaybackKeepAlive(session);
-                                applyQualityCap(session.player);
+                                applyQualityCap(session.player, session.targetQuality);
                                 if (!session.qualityRetryTimer) {
                                     session.qualityRetryTimer = setTimeout(function () {
                                         session.qualityRetryTimer = null;
                                         if (!session.destroyed && session.player && session.state === 1) {
-                                            applyQualityCap(session.player);
+                                            applyQualityCap(session.player, session.targetQuality);
                                             updateHud();
                                         }
                                     }, 1500);
@@ -4015,14 +4219,16 @@
                                 scheduleHudHide();
                             } else if (st === 3) {
                                 acquirePlaybackKeepAlive(session);
-                                applyQualityCap(session.player);
+                                applyQualityCap(session.player, session.targetQuality);
                                 setStatus(tr('yt_aic_buffering', 'Буферизация...'));
                                 if (!session.bufferStuckTimer) {
+                                    var stuckWait = session.hasPlayedOnce ? 12000 : 8500;
                                     session.bufferStuckTimer = setTimeout(function () {
+                                        session.bufferStuckTimer = null;
                                         if (!session.destroyed && !session.fallbackStarted && session.state === 3) {
-                                            fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
+                                            tryAutoDowngradeOrFallback(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
                                         }
-                                    }, 12000);
+                                    }, stuckWait);
                                 }
                             } else if (st === 2) {
                                 if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
@@ -4730,6 +4936,22 @@
         });
     }
 
+    function releaseComponentDomImages(comp) {
+        try {
+            if (!comp || typeof comp.render !== 'function') return;
+            var root = comp.render();
+            if (root && root[0]) root = root[0];
+            if (!root || typeof root.getElementsByTagName !== 'function') return;
+            var imgs = root.getElementsByTagName('img');
+            for (var i = 0; i < imgs.length; i++) {
+                try {
+                    imgs[i].removeAttribute('src');
+                    imgs[i].src = '';
+                } catch (ei) {}
+            }
+        } catch (e) {}
+    }
+
     function CatalogPage(object) {
         var queue = [];
         var comp = Lampa.Maker.make('Main', object);
@@ -4748,6 +4970,7 @@
 
         function loadBatch(defs, done) {
             if (!defs || !defs.length) return done([]);
+            var perRow = getEffectiveCardsPerPage();
             var lines = new Array(defs.length);
             var pending = defs.length;
             var finished = false;
@@ -4764,10 +4987,11 @@
                 (function (def, idx) {
                     fetchShelfCards(def, function (err, cards) {
                         if (!err && cards && cards.length) {
-                            for (var c = 0; c < cards.length; c++) cards[c].params = { module: mods };
+                            var sliced = cards.slice(0, perRow);
+                            for (var c = 0; c < sliced.length; c++) sliced[c].params = { module: mods };
                             lines[idx] = {
                                 title: tr(def.titleKey, def.fallback),
-                                results: cards.slice(0, CARDS_PER_PAGE),
+                                results: sliced,
                                 total_pages: 2,
                                 more: { mode: 'shelf', slug: def.id }
                             };
@@ -4783,16 +5007,18 @@
             onCreate: function () {
                 var self = this;
                 queue = SHELVES.slice();
-                var initial = queue.splice(0, 3);
+                var initial = queue.splice(0, getEffectiveShelfBatchSize());
                 loadBatch(initial, function (lines) {
                     if (destroyed) return;
                     var out = [navRow()];
                     var recent = getRecentList();
                     if (recent.length) {
-                        for (var r = 0; r < recent.length; r++) recent[r].params = { module: mods };
+                        var recLim = isLowRamModeActive() ? Math.min(10, RECENT_LIMIT) : RECENT_LIMIT;
+                        var recSlice = recent.slice(0, recLim);
+                        for (var r = 0; r < recSlice.length; r++) recSlice[r].params = { module: mods };
                         out.push({
                             title: tr('yt_aic_recent', 'Недавно просмотренное'),
-                            results: recent.slice(0, RECENT_LIMIT),
+                            results: recSlice,
                             total_pages: 1,
                             more: { mode: 'recent', slug: 'recent' }
                         });
@@ -4803,15 +5029,18 @@
             },
             onDestroy: function () {
                 destroyed = true;
+                queue = [];
+                if (isLowRamModeActive()) releaseComponentDomImages(comp);
             },
             onNext: function (resolve, reject) {
                 if (destroyed || !queue.length) return reject();
-                var nextDefs = queue.splice(0, SHELF_BATCH_SIZE);
+                var bSize = getEffectiveShelfBatchSize();
+                var nextDefs = queue.splice(0, bSize);
                 loadBatch(nextDefs, function (lines) {
                     if (destroyed) return reject();
                     if (lines.length) resolve(lines);
                     else if (queue.length) {
-                        var retryDefs = queue.splice(0, SHELF_BATCH_SIZE);
+                        var retryDefs = queue.splice(0, bSize);
                         loadBatch(retryDefs, function (lines2) {
                             if (destroyed) return reject();
                             if (lines2.length) resolve(lines2);
@@ -4825,11 +5054,12 @@
         return comp;
     }
 
-    function bindCategoryScroll(comp, loadFn, state, getList) {
+    function bindCategoryScroll(comp, loadFn, state, getList, onCleanFn) {
         var pendingNext = null;
+        var pageLim = getEffectiveCardsPerPage();
         function flushLoaded(instance) {
             if (!instance) return;
-            instance.limit_view = CARDS_PER_PAGE;
+            instance.limit_view = pageLim;
             if (typeof instance.emit === 'function') {
                 while (instance.loaded && instance.loaded.length) instance.emit('pushLoaded');
             }
@@ -4855,14 +5085,22 @@
         comp.use({
             onCreate: function () {
                 var self = this;
-                self.limit_view = CARDS_PER_PAGE;
+                self.limit_view = pageLim;
                 loadFn(function (data) {
-                    self.limit_view = CARDS_PER_PAGE; self.build(data); flushLoaded(self); syncPageHeader(self);
+                    self.limit_view = pageLim; self.build(data); flushLoaded(self); syncPageHeader(self);
                 }, function () { self.empty(); });
+            },
+            onDestroy: function () {
+                pendingNext = null;
+                state.hasMore = false;
+                if (typeof onCleanFn === 'function') {
+                    try { onCleanFn(); } catch (ec) {}
+                }
+                if (isLowRamModeActive()) releaseComponentDomImages(comp);
             },
             onNext: function (resolve, reject) {
                 var self = this;
-                self.limit_view = CARDS_PER_PAGE;
+                self.limit_view = pageLim;
                 if (self.loaded && self.loaded.length) flushLoaded(self);
                 if (!state.hasMore) { syncPageHeader(self); if (reject) reject(); return; }
                 if (state.loading) {
@@ -5348,6 +5586,23 @@
         Lampa.SettingsApi.addParam({
             component: 'yt_aicinema',
             param: {
+                name: 'yt_aicinema_device_mode',
+                type: 'select',
+                values: {
+                    auto: tr('yt_aic_set_dev_auto', 'Авто (рекомендуется)'),
+                    low_ram: tr('yt_aic_set_dev_low', 'Бережный (старые Smart TV)'),
+                    full: tr('yt_aic_set_dev_full', 'Полный (современные устройства)')
+                },
+                default: 'auto'
+            },
+            field: {
+                name: tr('yt_aic_set_dev_name', 'Профиль устройства (память)'),
+                description: tr('yt_aic_set_dev_descr', 'Авто: сам определяет старые Smart TV (webOS / Tizen / NetCast) и включает бережный режим памяти и безопасное качество')
+            }
+        });
+        Lampa.SettingsApi.addParam({
+            component: 'yt_aicinema',
+            param: {
                 name: 'yt_aicinema_max_quality',
                 type: 'select',
                 values: {
@@ -5468,7 +5723,12 @@
         getYtDlpServer: getYtDlpServer,
         getSettingSubtitleLang: getSettingSubtitleLang,
         getSettingFilterMode: getSettingFilterMode,
+        getSettingDeviceMode: getSettingDeviceMode,
         getSettingMaxQuality: getSettingMaxQuality,
+        getEffectiveMaxQuality: getEffectiveMaxQuality,
+        getNextDowngradeQuality: getNextDowngradeQuality,
+        detectLowRamSmartTv: detectLowRamSmartTv,
+        isLowRamModeActive: isLowRamModeActive,
         isLegacySmartTv: isLegacySmartTv,
         parseSeriesInfo: parseSeriesInfo,
         isValidHttpUrl: isValidHttpUrl,
