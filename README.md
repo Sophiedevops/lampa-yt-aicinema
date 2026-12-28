@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <b><a href="#-русский">🇷🇺 Русский</a> &nbsp;|&nbsp; <a href="#-english">🇬🇧 English</a></b>
+  <b><a href="#русский">Русский</a> &nbsp;|&nbsp; <a href="#english">English</a></b>
 </p>
 
 ---
 
-## 🇷🇺 Русский
+## Русский
 
 **AI Cinema YT** — самостоятельный **ES5-плагин** для медиацентра [Lampa](https://github.com/yumata/lampa), превращающий YouTube в чистый, курируемый кинотеатр **ИИ-фильмов, анимации и музыкальных ИИ-клипов** без сторонних агрегаторов, без API-ключа YouTube и без собственного сервера.
 
@@ -107,7 +107,7 @@ lampa-yt-aicinema/
 
 ---
 
-## 🇬🇧 English
+## English
 
 **AI Cinema YT** is a standalone **strict ES5 plugin** for the [Lampa](https://github.com/yumata/lampa) media center that turns YouTube into a clean, curated cinema of **AI-generated films, animation, and music videos** — with no third-party aggregator websites, no YouTube API key, and no custom backend.
 
