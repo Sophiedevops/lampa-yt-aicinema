@@ -10,7 +10,8 @@
         };
     }
 
-    var PLUGIN_VERSION = '2.12.1';
+    var PLUGIN_VERSION = '2.12.2';
+    var BRIDGE_IDX_KEY = 'yt_aic_bridge_idx_v1';
     var YT_BRIDGE_URLS = [
         'https://sophiedevops.github.io/lampa-yt-aicinema/yt_bridge.html',
         'https://raw.githack.com/Sophiedevops/lampa-yt-aicinema/main/yt_bridge.html'
@@ -4605,6 +4606,7 @@
         releasePlaybackKeepAlive(session);
 
         if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
+        if (session.bridgeReadyTimer) { clearTimeout(session.bridgeReadyTimer); session.bridgeReadyTimer = null; }
         if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
         if (session.qualityRetryTimer) { clearTimeout(session.qualityRetryTimer); session.qualityRetryTimer = null; }
         if (session.hudTimer) { clearTimeout(session.hudTimer); session.hudTimer = null; }
@@ -5247,7 +5249,7 @@
             handleBackdropTap(e);
         });
 
-        var useHttpsBridge = shouldUseHttpsYtBridge();
+        var useHttpsBridge = !(opts && opts.skipHttpsBridge) && shouldUseHttpsYtBridge();
         if (!useHttpsBridge) {
             applyCrop();
             session.resizeHandler = function () { if (!session.destroyed) applyCrop(); };
@@ -5267,7 +5269,11 @@
         }, useHttpsBridge ? 10000 : 7000);
 
         if (useHttpsBridge) {
-            var bridgeIdx = (opts && typeof opts.bridgeIndex === 'number') ? opts.bridgeIndex : 0;
+            var savedBridgeIdx = parseInt(storageGet(BRIDGE_IDX_KEY, 0), 10) || 0;
+            if (savedBridgeIdx < 0 || savedBridgeIdx >= YT_BRIDGE_URLS.length) savedBridgeIdx = 0;
+            var bridgeIdx = (opts && typeof opts.bridgeIndex === 'number') ? opts.bridgeIndex : savedBridgeIdx;
+            if (bridgeIdx < 0 || bridgeIdx >= YT_BRIDGE_URLS.length) bridgeIdx = 0;
+            var bridgeTriedCount = (opts && typeof opts.bridgeTriedCount === 'number') ? opts.bridgeTriedCount : 0;
             var bridgeBase = YT_BRIDGE_URLS[bridgeIdx] || YT_BRIDGE_URLS[0];
             var bridgeId = 'ytaic_' + seq + '_' + String(Date.now()).slice(-6) + '_' + Math.floor(Math.random() * 900000 + 100000);
             var lowRamFlag = isLowRamModeActive();
@@ -5281,6 +5287,41 @@
                 '&cc=' + (subCfg.enable ? '1' : '0') +
                 '&ccLang=' + encodeURIComponent(subCfg.lang || uiLang) +
                 '&lowRam=' + (lowRamFlag ? '1' : '0');
+
+            function rotateBridgeOrDirectFallback() {
+                if (session.destroyed || session.fallbackStarted) return;
+                session.fallbackStarted = true;
+                var nextTried = bridgeTriedCount + 1;
+                closeCleanYtOverlay(false);
+                if (nextTried < YT_BRIDGE_URLS.length) {
+                    var nextIdx = (bridgeIdx + 1) % YT_BRIDGE_URLS.length;
+                    openCleanYtPlayer(video, list, {
+                        lang: uiLang,
+                        isSeries: !!(opts && opts.isSeries),
+                        fromDirect: !!(opts && opts.fromDirect),
+                        qualityOverride: session.targetQuality,
+                        downgradeStep: session.downgradeStep,
+                        bridgeIndex: nextIdx,
+                        bridgeTriedCount: nextTried
+                    });
+                    return;
+                }
+                openCleanYtPlayer(video, list, {
+                    lang: uiLang,
+                    isSeries: !!(opts && opts.isSeries),
+                    fromDirect: !!(opts && opts.fromDirect),
+                    qualityOverride: session.targetQuality,
+                    downgradeStep: session.downgradeStep,
+                    skipHttpsBridge: true
+                });
+            }
+
+            session.bridgeReadyTimer = setTimeout(function () {
+                session.bridgeReadyTimer = null;
+                if (!session.destroyed && !session.bridgeReadyFired && !session.readyFired) {
+                    rotateBridgeOrDirectFallback();
+                }
+            }, 3500);
 
             frame.style.left = '0';
             frame.style.top = '0';
@@ -5362,9 +5403,18 @@
                 var mType = String(msg.type || '');
                 var d = msg.data || {};
 
+                if (mType === 'bridgeReady') {
+                    session.bridgeReadyFired = true;
+                    if (session.bridgeReadyTimer) { clearTimeout(session.bridgeReadyTimer); session.bridgeReadyTimer = null; }
+                    if (bridgeIdx !== savedBridgeIdx) storageSet(BRIDGE_IDX_KEY, bridgeIdx);
+                    return;
+                }
                 if (mType === 'ready') {
+                    session.bridgeReadyFired = true;
                     session.readyFired = true;
+                    if (session.bridgeReadyTimer) { clearTimeout(session.bridgeReadyTimer); session.bridgeReadyTimer = null; }
                     if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
+                    if (bridgeIdx !== savedBridgeIdx) storageSet(BRIDGE_IDX_KEY, bridgeIdx);
                     setStatus('');
                     updateHud();
                     return;
@@ -5433,15 +5483,8 @@
                 }
                 if (mType === 'error') {
                     var eCode = (typeof d.code !== 'undefined') ? d.code : '';
-                    if (eCode === 'api_load' && bridgeIdx + 1 < YT_BRIDGE_URLS.length) {
-                        session.fallbackStarted = true;
-                        closeCleanYtOverlay(false);
-                        openCleanYtPlayer(video, list, {
-                            lang: uiLang,
-                            isSeries: !!(opts && opts.isSeries),
-                            overrideQuality: session.targetQuality,
-                            bridgeIndex: bridgeIdx + 1
-                        });
+                    if (eCode === 'api_load') {
+                        rotateBridgeOrDirectFallback();
                         return;
                     }
                     if (eCode === 101 || eCode === 150 || eCode === 151) {
