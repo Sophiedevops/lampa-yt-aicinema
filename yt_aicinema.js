@@ -10,7 +10,7 @@
         };
     }
 
-    var PLUGIN_VERSION = '2.12.0';
+    var PLUGIN_VERSION = '2.12.1';
     var YT_BRIDGE_URLS = [
         'https://sophiedevops.github.io/lampa-yt-aicinema/yt_bridge.html',
         'https://raw.githack.com/Sophiedevops/lampa-yt-aicinema/main/yt_bridge.html'
@@ -373,6 +373,8 @@
         '.yt-aic-watch__meta { margin-top: 0.4em; font-size: 1.05em; opacity: 0.82; }',
         '.yt-aic-watch__hint { margin-top: 0.45em; font-size: 1em; opacity: 0.72; }',
         '.yt-aic-yt-overlay { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9999; background: #000; overflow: hidden; }',
+        'body.yt-aic-clamp-tube-480 .player-video__youtube-bridge-frame { width: 427px !important; height: 240px !important; max-width: 427px !important; max-height: 240px !important; }',
+        'body.yt-aic-clamp-tube-720 .player-video__youtube-bridge-frame { width: 640px !important; height: 360px !important; max-width: 640px !important; max-height: 360px !important; }',
         '.yt-aic-yt-frame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; -webkit-transform: translateY(-60px); transform: translateY(-60px); pointer-events: none; }',
         '.yt-aic-yt-frame iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }',
         '.yt-aic-yt-status { position: absolute; top: 50%; left: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); padding: 0.7em 1.3em; border-radius: 0.6em; background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 1.35em; font-weight: 600; z-index: 10002; pointer-events: none; text-align: center; }',
@@ -3268,10 +3270,41 @@
         }
     }
 
+    var playback_stage_token = 0;
+
+    function flushAllVideoElements() {
+        try {
+            if (typeof document === 'undefined' || typeof document.getElementsByTagName !== 'function') return;
+            var vids = document.getElementsByTagName('video');
+            for (var i = 0; i < vids.length; i++) {
+                var v = vids[i];
+                if (!v) continue;
+                try { if (typeof v.pause === 'function') v.pause(); } catch (e1) {}
+                try { if (typeof v.removeAttribute === 'function') v.removeAttribute('src'); } catch (e2) {}
+                try { if (typeof v.load === 'function') v.load(); } catch (e3) {}
+            }
+        } catch (e) {}
+    }
+
+    function setTubeClampBodyClass(capKey) {
+        try {
+            if (typeof document === 'undefined' || !document.body) return;
+            var cls = String(document.body.className || '');
+            cls = cls.replace(/\s*\byt-aic-clamp-tube-(?:480|720)\b/g, '');
+            if (capKey && isLowRamModeActive()) {
+                var b = qualityKeyToBounds(capKey);
+                if (b.heightNum <= 480) cls += ' yt-aic-clamp-tube-480';
+                else if (b.heightNum <= 720) cls += ' yt-aic-clamp-tube-720';
+            }
+            document.body.className = trimStr(cls);
+        } catch (e) {}
+    }
+
     function disarmYtGuard() {
         yt_guard.active = false;
         yt_guard.levelApplied = false;
         yt_guard.fallbackFn = null;
+        setTubeClampBodyClass('');
         stopYtGuardWatchdog();
         disarmHlsConstructorGuard();
         try {
@@ -3298,6 +3331,7 @@
         yt_guard.fallbackFn = (typeof onExceededFallback === 'function') ? onExceededFallback : null;
         yt_guard.videoListeners = [];
         direct_active_cap_key = effCap;
+        setTubeClampBodyClass(effCap);
 
         armHlsConstructorGuard();
 
@@ -4618,6 +4652,8 @@
         session.mount = null;
 
         if (restoreController) {
+            playback_stage_token++;
+            flushAllVideoElements();
             try {
                 if (window.Lampa && Lampa.Controller && typeof Lampa.Controller.toggle === 'function') {
                     Lampa.Controller.toggle(session.prevController || 'content');
@@ -5037,24 +5073,35 @@
             syncControlsVisibility();
         }
 
-        function fallbackToNative(reasonText) {
+        function fallbackToNative(reasonText, isDecodeCrash) {
             if (session.destroyed || session.fallbackStarted) return;
             session.fallbackStarted = true;
+            var myStageTok = ++playback_stage_token;
             var fv = session.video;
             var fl = session.playlist;
             closeCleanYtOverlay(false);
+            flushAllVideoElements();
             play_lock_until = 0;
             if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
                 Lampa.Noty.show(reasonText || tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
             }
-            playYoutubeNative(fv, fl);
+            var cooldownMs = isLowRamModeActive() ? (isDecodeCrash ? 650 : 350) : 0;
+            if (cooldownMs > 0) {
+                setTimeout(function () {
+                    if (myStageTok !== playback_stage_token) return;
+                    playYoutubeNative(fv, fl);
+                }, cooldownMs);
+            } else {
+                playYoutubeNative(fv, fl);
+            }
         }
 
-        function tryAutoDowngradeOrFallback(reasonText) {
+        function tryAutoDowngradeOrFallback(reasonText, isDecodeCrash) {
             if (session.destroyed || session.fallbackStarted) return;
             var nextQ = (session.downgradeStep < 2) ? getNextDowngradeQuality(session.targetQuality) : '';
             if (nextQ) {
                 session.fallbackStarted = true;
+                var myStageTok = ++playback_stage_token;
                 var fv = session.video;
                 var fl = session.playlist;
                 var nextStep = session.downgradeStep + 1;
@@ -5065,20 +5112,30 @@
                     runtime_safe_quality_cap = clampMoreConservativeQuality(runtime_safe_quality_cap, nextQ);
                 }
                 closeCleanYtOverlay(false);
+                flushAllVideoElements();
                 var qHuman = formatYtQualityLabel(nextQ) || nextQ;
                 if (window.Lampa && Lampa.Noty && Lampa.Noty.show) {
                     Lampa.Noty.show(tr('yt_aic_qual_downgrade', 'Снижаем качество до {q} для плавного старта...').replace('{q}', qHuman));
                 }
-                openCleanYtPlayer(fv, fl, {
+                var reopenOpts = {
                     lang: keepLang,
                     isSeries: wasSeries,
                     fromDirect: wasDirect,
                     qualityOverride: nextQ,
                     downgradeStep: nextStep
-                });
+                };
+                var cooldownMs = isLowRamModeActive() ? (isDecodeCrash ? 650 : 350) : 0;
+                if (cooldownMs > 0) {
+                    setTimeout(function () {
+                        if (myStageTok !== playback_stage_token) return;
+                        openCleanYtPlayer(fv, fl, reopenOpts);
+                    }, cooldownMs);
+                } else {
+                    openCleanYtPlayer(fv, fl, reopenOpts);
+                }
                 return;
             }
-            fallbackToNative(reasonText);
+            fallbackToNative(reasonText, isDecodeCrash);
         }
 
         function togglePlayPause() {
