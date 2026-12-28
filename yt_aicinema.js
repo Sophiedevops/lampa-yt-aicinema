@@ -10,7 +10,7 @@
         };
     }
 
-    var PLUGIN_VERSION = '2.11.0';
+    var PLUGIN_VERSION = '2.11.1';
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -766,6 +766,14 @@
         if (raw === 'ua') raw = 'uk';
         if (raw === 'ru' || raw === 'uk' || raw === 'be' || raw === 'en') return raw;
         return 'en';
+    }
+
+    function getLampaGl(lang) {
+        var code = String(lang || getLampaLang()).toLowerCase().substring(0, 2);
+        if (code === 'uk' || code === 'ua') return 'UA';
+        if (code === 'be') return 'BY';
+        if (code === 'ru') return 'RU';
+        return 'US';
     }
 
     function getTargetAudioLangs(lang) {
@@ -4198,11 +4206,12 @@
 
     function resolveHybridCascade(ytId, lang, cb, capKey) {
         var uiLang = lang || getLampaLang();
+        var uiGl = getLampaGl(uiLang);
         var effCap = capKey || getEffectiveMaxQuality();
         var clients = [
-            { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', hl: uiLang },
-            { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12', hl: uiLang },
-            { clientName: 'WEB', clientVersion: '2.20250101.01.00', hl: uiLang }
+            { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', hl: uiLang, gl: uiGl },
+            { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12', hl: uiLang, gl: uiGl },
+            { clientName: 'WEB', clientVersion: '2.20250101.01.00', hl: uiLang, gl: uiGl }
         ];
         var ci = 0;
         var diagReason = '';
@@ -5209,6 +5218,7 @@
                 autoplay: 1,
                 controls: 0,
                 hl: uiLang,
+                gl: getLampaGl(uiLang),
                 cc_load_policy: subCfg.ccLoadPolicy,
                 rel: 0,
                 modestbranding: 1,
@@ -7306,6 +7316,7 @@
         var subCfg = resolveSubtitleConfig(video, this.curLang);
         var embedUrl = 'https://www.youtube.com/embed/' + encodeURIComponent(String(this.object.ytId || '')) +
             '?autoplay=1&rel=0&controls=1&fs=1&enablejsapi=1&hl=' + encodeURIComponent(this.curLang) +
+            '&gl=' + encodeURIComponent(getLampaGl(this.curLang)) +
             '&cc_load_policy=' + subCfg.ccLoadPolicy +
             (subCfg.ccLangPref ? ('&cc_lang_pref=' + encodeURIComponent(subCfg.ccLangPref)) : '');
         iframe.src = safeHttpUrl(embedUrl) && isAllowedHost(embedUrl) ? embedUrl : 'about:blank';
