@@ -10,7 +10,11 @@
         };
     }
 
-    var PLUGIN_VERSION = '2.11.0';
+    var PLUGIN_VERSION = '2.12.0';
+    var YT_BRIDGE_URLS = [
+        'https://sophiedevops.github.io/lampa-yt-aicinema/yt_bridge.html',
+        'https://raw.githack.com/Sophiedevops/lampa-yt-aicinema/main/yt_bridge.html'
+    ];
     var SVC_NAME = 'yt_aicinema';
     var MENU_TITLE = 'AI Cinema YT';
     var HISTORY_SOURCE = 'yt_aicinema';
@@ -4575,6 +4579,15 @@
             try { window.removeEventListener('resize', session.resizeHandler); } catch (er) {}
             session.resizeHandler = null;
         }
+        if (session.bridgeMsgHandler) {
+            try { window.removeEventListener('message', session.bridgeMsgHandler, false); } catch (ebm) {}
+            session.bridgeMsgHandler = null;
+        }
+        if (session.player) {
+            var pRef = session.player;
+            session.player = null;
+            try { if (typeof pRef.destroy === 'function') pRef.destroy(); } catch (ep) {}
+        }
         if (session.overlay) {
             try {
                 var iframes = session.overlay.getElementsByTagName('iframe');
@@ -4582,11 +4595,6 @@
                     try { iframes[fi].src = 'about:blank'; } catch (eb1) {}
                 }
             } catch (ef1) {}
-        }
-        if (session.player) {
-            var pRef = session.player;
-            session.player = null;
-            try { if (typeof pRef.destroy === 'function') pRef.destroy(); } catch (ep) {}
         }
         if (session.overlay) {
             try {
@@ -4694,12 +4702,18 @@
         });
     }
 
+    function shouldUseHttpsYtBridge() {
+        if (isLowRamModeActive()) return true;
+        try {
+            if (typeof location !== 'undefined' && location.protocol && location.protocol !== 'https:') {
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
     function openCleanYtPlayer(video, list, opts) {
         if (!video || !video.ytId || !YT_ID_RE.test(video.ytId)) return;
-        if (isLegacySmartTv()) {
-            playYoutubeNative(video, list);
-            return;
-        }
         saveRecentCard(video);
 
         var prevCtrl = active_yt_overlay ? active_yt_overlay.prevController : getCurrentControllerName();
@@ -5176,9 +5190,12 @@
             handleBackdropTap(e);
         });
 
-        applyCrop();
-        session.resizeHandler = function () { if (!session.destroyed) applyCrop(); };
-        window.addEventListener('resize', session.resizeHandler);
+        var useHttpsBridge = shouldUseHttpsYtBridge();
+        if (!useHttpsBridge) {
+            applyCrop();
+            session.resizeHandler = function () { if (!session.destroyed) applyCrop(); };
+            window.addEventListener('resize', session.resizeHandler);
+        }
 
         document.body.appendChild(overlay);
         registerController();
@@ -5190,7 +5207,205 @@
             if (!session.destroyed && !session.readyFired) {
                 tryAutoDowngradeOrFallback(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер'));
             }
-        }, 7000);
+        }, useHttpsBridge ? 10000 : 7000);
+
+        if (useHttpsBridge) {
+            var bridgeIdx = (opts && typeof opts.bridgeIndex === 'number') ? opts.bridgeIndex : 0;
+            var bridgeBase = YT_BRIDGE_URLS[bridgeIdx] || YT_BRIDGE_URLS[0];
+            var bridgeId = 'ytaic_' + seq + '_' + String(Date.now()).slice(-6) + '_' + Math.floor(Math.random() * 900000 + 100000);
+            var lowRamFlag = isLowRamModeActive();
+            var targetBridgeQ = session.targetQuality || getEffectiveMaxQuality();
+            var bridgeVid = (plInfo.items && plInfo.items[plInfo.index] && plInfo.items[plInfo.index].ytId) ? plInfo.items[plInfo.index].ytId : video.ytId;
+            var bridgeUrl = bridgeBase +
+                '?videoId=' + encodeURIComponent(bridgeVid) +
+                '&bridgeId=' + encodeURIComponent(bridgeId) +
+                '&maxQ=' + encodeURIComponent(targetBridgeQ) +
+                '&hl=' + encodeURIComponent(uiLang) +
+                '&cc=' + (subCfg.enable ? '1' : '0') +
+                '&ccLang=' + encodeURIComponent(subCfg.lang || uiLang) +
+                '&lowRam=' + (lowRamFlag ? '1' : '0');
+
+            frame.style.left = '0';
+            frame.style.top = '0';
+            frame.style.width = '100%';
+            frame.style.height = '100%';
+            frame.style.webkitTransform = 'none';
+            frame.style.transform = 'none';
+
+            var bIframe = document.createElement('iframe');
+            bIframe.setAttribute('frameborder', '0');
+            bIframe.setAttribute('allowfullscreen', 'true');
+            bIframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+            bIframe.style.width = '100%';
+            bIframe.style.height = '100%';
+            bIframe.style.border = '0';
+            bIframe.style.display = 'block';
+            bIframe.style.background = '#000';
+            bIframe.src = bridgeUrl;
+            mount.style.width = '100%';
+            mount.style.height = '100%';
+            mount.appendChild(bIframe);
+
+            var bState = {
+                currentTime: 0,
+                duration: 0,
+                state: -1,
+                quality: targetBridgeQ,
+                loadedFraction: 0
+            };
+
+            function postBridgeCmd(cmd, dataObj) {
+                try {
+                    if (bIframe && bIframe.contentWindow) {
+                        bIframe.contentWindow.postMessage({
+                            bridgeId: bridgeId,
+                            type: cmd,
+                            data: dataObj || {}
+                        }, '*');
+                    }
+                } catch (epc) {}
+            }
+
+            session.player = {
+                playVideo: function () { postBridgeCmd('play', {}); },
+                pauseVideo: function () { postBridgeCmd('pause', {}); },
+                seekTo: function (t) {
+                    var n = Number(t);
+                    if (isFinite(n) && n >= 0) {
+                        bState.currentTime = n;
+                        postBridgeCmd('seekTo', { time: n });
+                    }
+                },
+                mute: function () { postBridgeCmd('setVolume', { volume: 0 }); },
+                setVolume: function (v) { postBridgeCmd('setVolume', { volume: v }); },
+                getCurrentTime: function () { return bState.currentTime; },
+                getDuration: function () { return bState.duration; },
+                getPlayerState: function () { return bState.state; },
+                getPlaybackQuality: function () { return bState.quality; },
+                getVideoLoadedFraction: function () { return bState.loadedFraction; },
+                setPlaybackQuality: function (q) { postBridgeCmd('setQuality', { quality: q }); },
+                setPlaybackQualityRange: function (q) { postBridgeCmd('setQuality', { quality: q }); },
+                setOption: function (mod, opt, val) {
+                    if (mod === 'captions' && opt === 'track') {
+                        var en = !!(val && val.languageCode);
+                        postBridgeCmd('setCaptions', { enable: en, lang: (val && val.languageCode) || session.ccLang });
+                    }
+                },
+                unloadModule: function (mod) {
+                    if (mod === 'captions') postBridgeCmd('setCaptions', { enable: false, lang: session.ccLang });
+                },
+                destroy: function () { postBridgeCmd('destroy', {}); }
+            };
+
+            session.bridgeMsgHandler = function (ev) {
+                if (session.destroyed || session.fallbackStarted) return;
+                if (bIframe && bIframe.contentWindow && ev.source !== bIframe.contentWindow) return;
+                var msg = ev.data;
+                if (!msg || typeof msg !== 'object' || msg.bridgeId !== bridgeId) return;
+                var mType = String(msg.type || '');
+                var d = msg.data || {};
+
+                if (mType === 'ready') {
+                    session.readyFired = true;
+                    if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
+                    setStatus('');
+                    updateHud();
+                    return;
+                }
+                if (mType === 'tick') {
+                    bState.currentTime = Number(d.currentTime) || 0;
+                    bState.duration = Number(d.duration) || 0;
+                    if (typeof d.state === 'number') {
+                        bState.state = d.state;
+                        session.state = d.state;
+                    }
+                    if (d.quality) bState.quality = String(d.quality);
+                    bState.loadedFraction = Number(d.loadedFraction) || 0;
+                    if (typeof d.ccAvailable === 'boolean' || d.ccAvailable === null) {
+                        session.ccAvailable = d.ccAvailable;
+                    }
+                    if (d.ccLang) session.ccVerifiedLang = String(d.ccLang);
+                    if (session.hudVisible || session.state === 3) updateHud();
+                    return;
+                }
+                if (mType === 'qualityChange' && d.quality) {
+                    bState.quality = String(d.quality);
+                    updateHud();
+                    return;
+                }
+                if (mType === 'degrade' && d.quality) {
+                    bState.quality = String(d.quality);
+                    session.targetQuality = String(d.quality);
+                    runtime_safe_quality_cap = String(d.quality);
+                    var dqLbl = formatYtQualityLabel(d.quality) || String(d.quality);
+                    try {
+                        if (window.Lampa && Lampa.Noty && typeof Lampa.Noty.show === 'function') {
+                            Lampa.Noty.show(tr('yt_aic_qual_downgrade', 'Снижаем качество до {q} для плавного старта...').replace('{q}', dqLbl));
+                        }
+                    } catch (edn) {}
+                    updateHud();
+                    return;
+                }
+                if (mType === 'stateChange') {
+                    var stB = (typeof d.state === 'number') ? d.state : -1;
+                    bState.state = stB;
+                    session.state = stB;
+                    if (stB === 1) {
+                        session.hasPlayedOnce = true;
+                        session.readyFired = true;
+                        if (session.readyWatchdog) { clearTimeout(session.readyWatchdog); session.readyWatchdog = null; }
+                        if (session.bufferStuckTimer) { clearTimeout(session.bufferStuckTimer); session.bufferStuckTimer = null; }
+                        setStatus('');
+                        acquirePlaybackKeepAlive(session);
+                        scheduleHudHide();
+                    } else if (stB === 3) {
+                        acquirePlaybackKeepAlive(session);
+                        setStatus(tr('yt_aic_buffering', 'Буферизация...'));
+                    } else if (stB === 2) {
+                        setStatus('');
+                        releaseWakeLockOnly(session);
+                        showHud(false);
+                    } else if (stB === 0) {
+                        setStatus('');
+                        releaseWakeLockOnly(session);
+                        closeCleanYtOverlay(true);
+                        return;
+                    }
+                    updateHud();
+                    return;
+                }
+                if (mType === 'error') {
+                    var eCode = (typeof d.code !== 'undefined') ? d.code : '';
+                    if (eCode === 'api_load' && bridgeIdx + 1 < YT_BRIDGE_URLS.length) {
+                        session.fallbackStarted = true;
+                        closeCleanYtOverlay(false);
+                        openCleanYtPlayer(video, list, {
+                            lang: uiLang,
+                            isSeries: !!(opts && opts.isSeries),
+                            overrideQuality: session.targetQuality,
+                            bridgeIndex: bridgeIdx + 1
+                        });
+                        return;
+                    }
+                    if (eCode === 101 || eCode === 150 || eCode === 151) {
+                        var fvB = session.video;
+                        if (fvB && !(opts && opts.fromDirect)) {
+                            session.fallbackStarted = true;
+                            closeCleanYtOverlay(false);
+                            play_lock_until = 0;
+                            playDirect(fvB, uiLang, [fvB], {
+                                skipCleanFallback: true,
+                                onFail: function () { playYoutubeNative(fvB, [fvB]); }
+                            });
+                            return;
+                        }
+                    }
+                    fallbackToNative(tr('yt_aic_yt_fallback', 'Оверлей YouTube недоступен — системный плеер') + (eCode !== '' ? ' (' + eCode + ')' : ''));
+                }
+            };
+            window.addEventListener('message', session.bridgeMsgHandler, false);
+            return;
+        }
 
         session.progressTimer = setInterval(function () {
             if (!session.destroyed && session.player && (session.hudVisible || session.state === 3)) {
@@ -6548,11 +6763,7 @@
             playViaYtDlpServer(video, server, getLampaLang(), list);
             return;
         }
-        if (isLowRamModeActive()) {
-            playDirect(video, null, list, { lowRamMp4First: true });
-            return;
-        }
-        if (isInnerPlayerSetting(gp)) {
+        if (isLowRamModeActive() || isInnerPlayerSetting(gp)) {
             openCleanYtPlayer(video, list, opts);
             return;
         }
