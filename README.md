@@ -1,7 +1,7 @@
-# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.11.0)
+# 🎬 AI Cinema YT — Lampa Plugin (`yt_aicinema.js` v2.11.1)
 
 <p align="center">
-  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.11.0-722ED1?style=for-the-badge" alt="Version 2.11.0"></a>
+  <a href="https://github.com/Sophiedevops/lampa-yt-aicinema"><img src="https://img.shields.io/badge/Version-2.11.1-722ED1?style=for-the-badge" alt="Version 2.11.1"></a>
   <img src="https://img.shields.io/badge/Lampa-Plugin-0066DC?style=for-the-badge" alt="Lampa Plugin">
   <img src="https://img.shields.io/badge/ES5-Strict-ff69b4?style=for-the-badge" alt="ES5 Strict">
   <img src="https://img.shields.io/badge/Shelves-26-13C2C2?style=for-the-badge" alt="26 Shelves">
@@ -36,7 +36,7 @@
 
 ---
 
-### ✨ Ключевые возможности (`v2.11.0`)
+### ✨ Ключевые возможности (`v2.11.1`)
 
 - ⚡ **Мгновенный старт (~0.8 с) через CDN-каталог:** витрина открывается из статического [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, кэш 2 ч), который **ежедневно обновляется в `04:00 UTC`** через GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) с предварительной проверкой встраиваемости `oEmbed` (отсев ошибки `151/101/150`) и мягким скользящим перепроверением банов в [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first фильтр происхождения ИИ (`hasStrongAiProvenance`):** в каталоге остаются именно *сгенерированные* ИИ работы (Runway, Sora, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, формулы создания, технические подписи `Prompt:/Seed:` и проверенные студии), а обучалки, обзоры, научные конференции, панели, реакции, Shorts (`< 90с`) и обычные фильмы *про* ИИ отсеиваются.
@@ -94,7 +94,7 @@
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # ES5-плагин Lampa (v2.11.0)
+├── yt_aicinema.js                              # ES5-плагин Lampa (v2.11.1)
 ├── yt_aicinema_catalog.json                    # Статический каталог (обновляется ежедневно)
 ├── yt_aicinema_state.json                      # Состояние oEmbed-проверок и мягких сбросов
 ├── scripts/
@@ -127,7 +127,7 @@ lampa-yt-aicinema/
 
 ---
 
-### ✨ Highlights (`v2.11.0`)
+### ✨ Highlights (`v2.11.1`)
 
 - ⚡ **Instant startup (~0.8s) via CDN catalog:** loads the showcase from static [`yt_aicinema_catalog.json`](yt_aicinema_catalog.json) (jsDelivr + Raw fallback, 2h cache), **automatically rebuilt daily at `04:00 UTC`** via GitHub Actions ([`update-yt-aicinema-catalog.yml`](.github/workflows/update-yt-aicinema-catalog.yml) → [`scripts/build_yt_aicinema_catalog.py`](scripts/build_yt_aicinema_catalog.py)) with `oEmbed` embeddability verification (filtering Error `151/101/150`) and soft rolling ban rechecks persisted in [`yt_aicinema_state.json`](yt_aicinema_state.json).
 - 🎯 **Precision-first AI provenance gate (`hasStrongAiProvenance`):** keeps videos *created with* AI (Sora, Runway, Kling, Veo, Seedance, Higgsfield, Luma, Midjourney, Stable Diffusion, creation formulas, author signatures like `Prompt:/Seed:`, verified studios) while filtering out tutorials, reviews, academic conferences, panels, reactions, Shorts (`< 90s`), and ordinary films *about* AI.
@@ -172,7 +172,7 @@ lampa-yt-aicinema/
 
 ```text
 lampa-yt-aicinema/
-├── yt_aicinema.js                              # Lampa ES5 plugin (v2.11.0)
+├── yt_aicinema.js                              # Lampa ES5 plugin (v2.11.1)
 ├── yt_aicinema_catalog.json                    # Daily static CDN catalog
 ├── yt_aicinema_state.json                      # Persisted oEmbed & soft-reset state
 ├── scripts/
