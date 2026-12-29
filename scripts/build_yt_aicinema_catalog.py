@@ -76,6 +76,9 @@ WS_RE = re.compile(r"\s+")
 
 INVIDIOUS_REGISTRY_URL = "https://api.invidious.io/instances.json?sort_by=api,health"
 INVIDIOUS_SEEDS = ["https://yt.chocolatemoo53.com"]
+INNERTUBE_SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+INNERTUBE_CLIENT_VERSION = "2.20261201.00.00"
+INNERTUBE_VIDEO_PARAMS = "EgIQAQ%3D%3D"
 
 # Curated verified AI cinema / studio / festival channels (checked via RSS).
 SEED_CHANNELS: list[tuple[str, str]] = [
@@ -378,18 +381,189 @@ def fetch_rss_channel(channel_id: str) -> list[dict[str, Any]]:
     return items
 
 
-def invidious_search(instances: list[str], query: str, page: int = 1) -> list[dict[str, Any]]:
+def http_post_json(url: str, payload: dict[str, Any], timeout: int = 12) -> dict[str, Any]:
+    origin = is_safe_https_origin(url)
+    if not origin:
+        raise ValueError(f"blocked unsafe URL: {url[:80]}")
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9",
+            "X-YouTube-Client-Name": "1",
+            "X-YouTube-Client-Version": INNERTUBE_CLIENT_VERSION,
+        },
+    )
+    with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+        data = json.loads(resp.read(4_000_000).decode("utf-8", "ignore"))
+        return data if isinstance(data, dict) else {}
+
+
+def _runs_text(obj: Any) -> str:
+    if not isinstance(obj, dict):
+        return ""
+    if isinstance(obj.get("simpleText"), str):
+        return obj["simpleText"]
+    runs = obj.get("runs")
+    if isinstance(runs, list):
+        return "".join(str(r.get("text") or "") for r in runs if isinstance(r, dict))
+    return ""
+
+
+def _parse_hms(text: str) -> int:
+    s = (text or "").strip()
+    if not s or ":" not in s:
+        return 0
+    parts = s.split(":")
+    if len(parts) > 3 or not all(p.isdigit() for p in parts):
+        return 0
+    total = 0
+    for p in parts:
+        total = total * 60 + int(p)
+    return total
+
+
+def _parse_views(text: str) -> int:
+    digits = re.sub(r"[^\d]", "", text or "")
+    return int(digits) if digits.isdigit() else 0
+
+
+def _walk_video_renderers(node: Any, out: list[dict[str, Any]], depth: int = 0) -> None:
+    if depth > 24 or len(out) >= 40:
+        return
+    if isinstance(node, dict):
+        vr = node.get("videoRenderer")
+        if isinstance(vr, dict):
+            out.append(vr)
+            return
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _walk_video_renderers(v, out, depth + 1)
+    elif isinstance(node, list):
+        for item in node:
+            if isinstance(item, (dict, list)):
+                _walk_video_renderers(item, out, depth + 1)
+
+
+def innertube_search(query: str) -> list[dict[str, Any]]:
+    payload = {
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": INNERTUBE_CLIENT_VERSION,
+                "hl": "en",
+                "gl": "US",
+            }
+        },
+        "query": query,
+        "params": INNERTUBE_VIDEO_PARAMS,
+    }
+    try:
+        data = http_post_json(INNERTUBE_SEARCH_URL, payload, timeout=14)
+    except Exception as exc:
+        print(f"[warn] innertube search failed for {query!r}: {exc}", file=sys.stderr)
+        return []
+
+    renderers: list[dict[str, Any]] = []
+    _walk_video_renderers(data, renderers)
+    out: list[dict[str, Any]] = []
+    for vr in renderers:
+        vid = str(vr.get("videoId") or "")
+        if not YT_ID_RE.match(vid):
+            continue
+        length_str = _runs_text(vr.get("lengthText"))
+        length_sec = _parse_hms(length_str)
+        if length_sec <= 0:
+            continue
+        badges = vr.get("badges") or []
+        is_live = False
+        is_4k = False
+        if isinstance(badges, list):
+            for b in badges:
+                if not isinstance(b, dict):
+                    continue
+                mbr = b.get("metadataBadgeRenderer")
+                if not isinstance(mbr, dict):
+                    continue
+                style = str(mbr.get("style") or "").upper()
+                lbl = str(mbr.get("label") or "").upper()
+                if "LIVE" in style or lbl == "LIVE":
+                    is_live = True
+                if "4K" in lbl or "8K" in lbl:
+                    is_4k = True
+        if is_live or vr.get("upcomingEventData"):
+            continue
+
+        owner = vr.get("ownerText") or vr.get("longBylineText") or {}
+        author = _runs_text(owner)
+        author_id = ""
+        runs = owner.get("runs") if isinstance(owner, dict) else None
+        if isinstance(runs, list) and runs and isinstance(runs[0], dict):
+            nav = runs[0].get("navigationEndpoint")
+            if isinstance(nav, dict):
+                be = nav.get("browseEndpoint")
+                if isinstance(be, dict):
+                    author_id = str(be.get("browseId") or "")
+
+        desc = ""
+        snippets = vr.get("detailedMetadataSnippets")
+        if isinstance(snippets, list) and snippets and isinstance(snippets[0], dict):
+            desc = _runs_text(snippets[0].get("snippetText"))
+        if not desc:
+            desc = _runs_text(vr.get("descriptionSnippet"))
+
+        out.append({
+            "type": "video",
+            "videoId": vid,
+            "title": _runs_text(vr.get("title")) or vid,
+            "author": author,
+            "authorId": author_id,
+            "description": desc,
+            "lengthSeconds": length_sec,
+            "viewCount": _parse_views(_runs_text(vr.get("viewCountText"))),
+            "publishedText": _runs_text(vr.get("publishedTimeText")),
+            "is4k": is_4k,
+            "liveNow": False,
+            "isUpcoming": False,
+        })
+    return out
+
+
+def invidious_search(
+    instances: list[str],
+    query: str,
+    page: int = 1,
+    fail_counts: dict[str, int] | None = None,
+) -> tuple[list[dict[str, Any]], str]:
     q_enc = urllib.parse.quote(query, safe="")
     suffix = f"&page={page}" if page > 1 else ""
     for origin in instances:
+        if fail_counts is not None and fail_counts.get(origin, 0) >= 2:
+            continue
         url = f"{origin}/api/v1/search?q={q_enc}&type=video{suffix}"
         try:
             data = json.loads(http_get(url, timeout=12))
             if isinstance(data, list) and data:
-                return data
-        except Exception:
+                if fail_counts is not None:
+                    fail_counts[origin] = 0
+                return data, "invidious"
+            if fail_counts is not None:
+                fail_counts[origin] = fail_counts.get(origin, 0) + 1
+        except Exception as exc:
+            if fail_counts is not None:
+                cnt = fail_counts.get(origin, 0) + 1
+                fail_counts[origin] = cnt
+                if cnt == 2:
+                    print(f"[warn] marking invidious instance dead for this run: {origin} ({exc})", file=sys.stderr)
             continue
-    return []
+    fallback = innertube_search(query)
+    if fallback:
+        return fallback, "innertube"
+    return [], "none"
 
 
 def map_invidious_item(v: dict[str, Any], is_music: bool) -> dict[str, Any] | None:
@@ -651,6 +825,8 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
 
     instances = get_invidious_instances()
     print(f"[info] Invidious instances: {instances}", file=sys.stderr)
+    inv_fail_counts: dict[str, int] = {}
+    src_counts: dict[str, int] = {"invidious": 0, "innertube": 0, "none": 0}
 
     shelves_out: dict[str, list[dict[str, Any]]] = {}
     channel_stats: dict[str, dict[str, Any]] = {}
@@ -667,8 +843,9 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
         kept: list[dict[str, Any]] = []
 
         for q in shelf["queries"][:2]:
-            raw_list = invidious_search(instances, q, page=1)
-            time.sleep(0.35)
+            raw_list, src = invidious_search(instances, q, page=1, fail_counts=inv_fail_counts)
+            src_counts[src] = src_counts.get(src, 0) + 1
+            time.sleep(0.45 if src == "innertube" else 0.35)
             for raw in raw_list:
                 item = map_invidious_item(raw, is_music)
                 if not item:
@@ -710,6 +887,11 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
         kept.sort(key=lambda x: (x["hd"], x["v"]), reverse=True)
         shelves_out[sid] = kept[:MAX_PER_SHELF]
         print(f"[info] shelf {sid}: {len(shelves_out[sid])} candidates", file=sys.stderr)
+
+    print(
+        f"[info] search sources: invidious={src_counts['invidious']}, innertube={src_counts['innertube']}, empty={src_counts['none']}",
+        file=sys.stderr,
+    )
 
     # 2. Validate candidate channels via YouTube Atom RSS purity gate (>= 85% AI + 0 slop)
     #    with soft rolling recheck for previously rejected channels
