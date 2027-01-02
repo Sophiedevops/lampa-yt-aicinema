@@ -38,7 +38,8 @@ REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 OUT_PATH = os.path.join(REPO_ROOT, "yt_aicinema_catalog.json")
 STATE_PATH = os.path.join(REPO_ROOT, "yt_aicinema_state.json")
 MIN_TOTAL_VIDEOS = 50
-MAX_PER_SHELF = 40
+MAX_PER_SHELF = 60
+GENERIC_SHELVES = {"top_ai", "new", "shorts_films"}
 MAX_DESC_LEN = 180
 MAX_TITLE_LEN = 140
 MAX_CHANNEL_LEN = 64
@@ -828,9 +829,34 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
     inv_fail_counts: dict[str, int] = {}
     src_counts: dict[str, int] = {"invidious": 0, "innertube": 0, "none": 0}
 
+    # Load existing catalog for incremental merge (preserve valid older items, prepend new ones)
+    prev_shelves: dict[str, list[dict[str, Any]]] = {}
+    prev_channels: dict[str, str] = {}
+    if os.path.exists(OUT_PATH):
+        try:
+            with open(OUT_PATH, encoding="utf-8") as fh_prev:
+                prev_cat = json.load(fh_prev)
+            if isinstance(prev_cat, dict):
+                if isinstance(prev_cat.get("shelves"), dict):
+                    for psid, pitems in prev_cat["shelves"].items():
+                        if isinstance(pitems, list):
+                            prev_shelves[psid] = [
+                                it for it in pitems
+                                if isinstance(it, dict) and YT_ID_RE.match(str(it.get("id", "")))
+                            ]
+                if isinstance(prev_cat.get("channels"), list):
+                    for ch in prev_cat["channels"]:
+                        if isinstance(ch, dict) and UC_ID_RE.match(str(ch.get("id", ""))):
+                            prev_channels[ch["id"]] = clean_text(str(ch.get("name", "")), MAX_CHANNEL_LEN)
+        except Exception as exc:
+            print(f"[warn] failed to load previous catalog for incremental merge: {exc}", file=sys.stderr)
+
     shelves_out: dict[str, list[dict[str, Any]]] = {}
     channel_stats: dict[str, dict[str, Any]] = {}
     total_unique_ids: set[str] = set()
+
+    # Track per-shelf freshly fetched candidates first, then merge & globally dedupe
+    fresh_by_shelf: dict[str, list[dict[str, Any]]] = {}
 
     for shelf in SHELVES:
         sid = shelf["id"]
@@ -885,8 +911,8 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
                 break
 
         kept.sort(key=lambda x: (x["hd"], x["v"]), reverse=True)
-        shelves_out[sid] = kept[:MAX_PER_SHELF]
-        print(f"[info] shelf {sid}: {len(shelves_out[sid])} candidates", file=sys.stderr)
+        fresh_by_shelf[sid] = kept
+        print(f"[info] shelf {sid}: {len(kept)} fresh candidates", file=sys.stderr)
 
     print(
         f"[info] search sources: invidious={src_counts['invidious']}, innertube={src_counts['innertube']}, empty={src_counts['none']}",
@@ -894,12 +920,15 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
     )
 
     # 2. Validate candidate channels via YouTube Atom RSS purity gate (>= 85% AI + 0 slop)
-    #    with soft rolling recheck for previously rejected channels
+    #    with soft rolling recheck for previously rejected channels + preserve prior verified channels
     verified_channels: dict[str, str] = {}
     for cid, name in SEED_CHANNELS:
         if UC_ID_RE.match(cid):
             verified_channels[cid] = clean_text(name, MAX_CHANNEL_LEN)
             ch_rejected.pop(cid, None)
+    for cid, name in prev_channels.items():
+        if cid not in verified_channels and cid not in ch_rejected and len(verified_channels) < MAX_CHANNELS:
+            verified_channels[cid] = name
 
     # Due rejected channels to softly recheck (up to CH_REJECTED_RECHECK_BUDGET)
     due_ch_rejected = sorted(
@@ -934,6 +963,7 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
         key=lambda kv: -kv[1]["hits"],
     )[:30]
 
+    rss_new_items: list[dict[str, Any]] = []
     for cid, info in candidates:
         if len(verified_channels) >= MAX_CHANNELS:
             break
@@ -943,21 +973,16 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
             continue
         if evaluate_channel_purity(rss_items):
             verified_channels[cid] = clean_text(info["name"], MAX_CHANNEL_LEN)
-            for s_list in shelves_out.values():
+            for s_list in fresh_by_shelf.values():
                 for it in s_list:
                     if it.get("cid") == cid:
                         it["wl"] = 1
-            new_list = shelves_out.setdefault("new", [])
-            new_ids = {x["id"] for x in new_list}
             for ri in rss_items[:3]:
-                if ri["id"] in new_ids or ri["id"] in blocked:
+                if ri["id"] in blocked:
                     continue
                 if is_short_video(ri["t"], ri["d"], ri["l"]) or is_slop(ri["t"], ri["d"], ri["c"]):
                     continue
-                new_ids.add(ri["id"])
-                new_list.append(ri)
-            if len(new_list) > MAX_PER_SHELF:
-                shelves_out["new"] = new_list[:MAX_PER_SHELF]
+                rss_new_items.append(ri)
         else:
             ch_rejected[cid] = {
                 "reason": "purity_failed",
@@ -965,6 +990,56 @@ def build_catalog() -> tuple[dict[str, Any], dict[str, Any], int]:
                 "ts": now_ts,
                 "recheck_at": compute_recheck_at(cid, now_ts, CH_REJECTED_BASE_DAYS, 1, CH_REJECTED_CAP_DAYS),
             }
+
+    if rss_new_items:
+        fresh_by_shelf["new"] = rss_new_items + fresh_by_shelf.get("new", [])
+
+    # 2b. Incremental merge + global cross-shelf deduplication (0 collisions across categories!)
+    #     Assign specific genre/theme shelves first, then generic catch-all shelves (top_ai, new, shorts_films)
+    ordered_sids = [s["id"] for s in SHELVES if s["id"] not in GENERIC_SHELVES] + [
+        s["id"] for s in SHELVES if s["id"] in GENERIC_SHELVES
+    ]
+    global_seen: set[str] = set()
+    added_new_total = 0
+    preserved_old_total = 0
+    cross_dupes_dropped = 0
+
+    for sid in ordered_sids:
+        fresh_items = fresh_by_shelf.get(sid, [])
+        old_items = prev_shelves.get(sid, [])
+        old_ids_in_shelf = {it["id"] for it in old_items}
+        merged: list[dict[str, Any]] = []
+
+        # Prepend freshly discovered videos first, then preserve valid existing videos
+        for src_tag, pool in (("fresh", fresh_items), ("old", old_items)):
+            for it in pool:
+                vid = it["id"]
+                if vid in blocked:
+                    continue
+                if vid in global_seen:
+                    cross_dupes_dropped += 1
+                    continue
+                if it.get("cid") in verified_channels:
+                    it["wl"] = 1
+                global_seen.add(vid)
+                merged.append(it)
+                if src_tag == "fresh" and vid not in old_ids_in_shelf:
+                    added_new_total += 1
+                elif src_tag == "old":
+                    preserved_old_total += 1
+                if len(merged) >= MAX_PER_SHELF:
+                    break
+            if len(merged) >= MAX_PER_SHELF:
+                break
+
+        shelves_out[sid] = merged
+
+    # Preserve original SHELVES key order in output JSON
+    shelves_out = {s["id"]: shelves_out.get(s["id"], []) for s in SHELVES}
+    print(
+        f"[info] incremental merge: +{added_new_total} new, {preserved_old_total} preserved, {cross_dupes_dropped} cross-shelf dupes dropped",
+        file=sys.stderr,
+    )
 
     # 3. Verify embeddability of unique candidate videos (paced budget, fail-open if budget exhausted)
     all_vids_ordered: list[str] = []
